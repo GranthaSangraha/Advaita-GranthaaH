@@ -138,10 +138,28 @@ final class AppModel: ObservableObject {
     @Published var searchBarDragging: CGSize = .zero
 
     /// Opening the search from anywhere brings it back, even if it was
-    /// minimized, so the icon in the bar always shows the answer.
+    /// minimized, so the icon in the bar always shows the answer — searched
+    /// again if its hits were released when the answer was closed.
     func openSearch() {
         searchMinimized = false
         showSearchSheet = true
+        if searchHits.isEmpty, !isSearching,
+           searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 {
+            runSearch()
+        }
+    }
+
+    /// Close the search and release its answer.
+    ///
+    /// The hits are one per occurrence, not one per verse: two letters can sit
+    /// in hundreds of thousands of places across the forty granthas, and the
+    /// answer is not needed once it is closed. The query stays — the words it
+    /// marked in the page stay marked — and opening the search again searches
+    /// the same words again, which is what the reader sees.
+    func closeSearch() {
+        showSearchSheet = false
+        searchMinimized = false
+        searchHits = []
     }
     @Published var searchQuery: String = ""
     @Published var searchCurrentBookOnly: Bool = false

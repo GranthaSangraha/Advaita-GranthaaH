@@ -127,14 +127,11 @@ struct RootView: View {
                         // minimized first.
                         Color.black.opacity(0.35)
                             .ignoresSafeArea()
-                            .onTapGesture { model.showSearchSheet = false }
+                            .onTapGesture { model.closeSearch() }
                         SearchSheetView(
                             pal: pal,
                             lang: model.prefs.lang,
-                            onClose: {
-                                model.showSearchSheet = false
-                                model.searchMinimized = false
-                            },
+                            onClose: { model.closeSearch() },
                             onMinimize: { model.searchMinimized = true }
                         )
                         .environmentObject(model)
@@ -164,10 +161,7 @@ private struct MinimizedSearchChip: View {
                 .font(uiFont(12, weight: .semibold))
                 .foregroundColor(pal.text)
                 .lineLimit(1)
-            Button {
-                model.showSearchSheet = false
-                model.searchMinimized = false
-            } label: {
+            Button { model.closeSearch() } label: {
                 Text("✕").font(uiFont(11, weight: .bold))
             }
             .buttonStyle(.plain)
@@ -658,6 +652,18 @@ struct ReaderView: View {
         )
     }
 
+    /// Keep the item being read in the contents pane, so the pane follows the
+    /// page as it scrolls. A pāda's list is another list: the verse may not be
+    /// in it yet at the moment the pāda changes, and the pane then starts at
+    /// its first item — which is where reading is anyway.
+    private func followToc(_ proxy: ScrollViewProxy) {
+        if visibleToc.contains(where: { $0.entryIndex == model.activeEntryIndex }) {
+            proxy.scrollTo(model.activeEntryIndex, anchor: .center)
+        } else if let first = visibleToc.first {
+            proxy.scrollTo(first.entryIndex, anchor: .top)
+        }
+    }
+
     /// The row the page's list opens at, and nothing more. The scroll view is
     /// never allowed to write it back: a position reported by the page would
     /// cancel the row a jump was asked to show, and the page is followed by
@@ -876,44 +882,52 @@ struct ReaderView: View {
 
                         Divider().background(pal.border)
 
-                        // Adhikarana + Sutra/Mantra List
-                        ScrollView {
-                            LazyVStack(spacing: 6) {
-                                ForEach(visibleToc) { item in
-                                    let active = item.entryIndex == model.activeEntryIndex
-                                    Button {
-                                        if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
-                                            model.selectRow(row)
-                                        }
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            if !item.adhikarana.isEmpty {
-                                                Text(item.adhikarana)
-                                                    .font(devaFont(11.5, weight: .bold))
-                                                    .foregroundColor(pal.accent)
+                        // Adhikarana + Sutra/Mantra List — the pane follows
+                        // the page: the item being read is kept in view, and a
+                        // pāda's list starts at its own first item.
+                        ScrollViewReader { tocProxy in
+                            ScrollView {
+                                LazyVStack(spacing: 6) {
+                                    ForEach(visibleToc) { item in
+                                        let active = item.entryIndex == model.activeEntryIndex
+                                        Button {
+                                            if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
+                                                model.selectRow(row)
                                             }
-                                            Text(item.heading.isEmpty ? item.entryId : item.heading)
-                                                .font(devaFont(13.5, weight: .semibold))
-                                                .foregroundColor(pal.text)
-                                            if !item.moolaPreview.isEmpty {
-                                                Text(item.moolaPreview)
-                                                    .font(devaFont(12))
-                                                    .foregroundColor(pal.muted)
-                                                    .lineLimit(1)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                if !item.adhikarana.isEmpty {
+                                                    Text(item.adhikarana)
+                                                        .font(devaFont(11.5, weight: .bold))
+                                                        .foregroundColor(pal.accent)
+                                                }
+                                                Text(item.heading.isEmpty ? item.entryId : item.heading)
+                                                    .font(devaFont(13.5, weight: .semibold))
+                                                    .foregroundColor(pal.text)
+                                                if !item.moolaPreview.isEmpty {
+                                                    Text(item.moolaPreview)
+                                                        .font(devaFont(12))
+                                                        .foregroundColor(pal.muted)
+                                                        .lineLimit(1)
+                                                }
                                             }
+                                            .padding(9)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(active ? pal.accentSoft : pal.bg)
+                                            .cornerRadius(8)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(active ? pal.accent : pal.border, lineWidth: 1)
+                                            )
                                         }
-                                        .padding(9)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(active ? pal.accentSoft : pal.bg)
-                                        .cornerRadius(8)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 8)
-                                                .stroke(active ? pal.accent : pal.border, lineWidth: 1)
-                                        )
+                                        .buttonStyle(.plain)
+                                        .id(item.entryIndex)
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
+                            .onAppear { followToc(tocProxy) }
+                            .onChange(of: model.activeEntryIndex) { _ in followToc(tocProxy) }
+                            .onChange(of: model.activePada) { _ in followToc(tocProxy) }
                         }
                     }
                     .padding(10)
