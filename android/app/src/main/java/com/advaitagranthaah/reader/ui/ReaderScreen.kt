@@ -177,6 +177,9 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
     onPositionChanged: (chapter: Int, entryId: String) -> Unit,
+    /// How far into the book the reader has reached, as a whole percentage, so
+    /// the library can show a bar for every grantha that has been opened.
+    onProgressChanged: (chapter: Int, percent: Int) -> Unit = { _, _ -> },
     onFontSizeChanged: (Float) -> Unit,
     onSepiaWarmthChanged: (Float) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
@@ -507,6 +510,7 @@ fun ReaderScreen(
     // Persist the verse that is actually being read (debounced so scrolling does
     // not write on every frame).
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
+    val latestOnProgressChanged by rememberUpdatedState(onProgressChanged)
     LaunchedEffect(flatEntries) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
@@ -514,6 +518,11 @@ fun ReaderScreen(
                 delay(400)
                 flatEntries.getOrNull(index)?.let { fe ->
                     latestOnPositionChanged(fe.chapterNumber, fe.entry.id)
+                    // The verse is one of the book's entries, so the place it
+                    // stands at is how far the book has been read.
+                    val percent = if (flatEntries.isEmpty()) 0
+                        else ((index + 1) * 100) / flatEntries.size
+                    latestOnProgressChanged(fe.chapterNumber, percent)
                 }
             }
     }

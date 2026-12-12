@@ -275,6 +275,33 @@ class OfflineRepository(private val context: Context) {
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
 
+    /**
+     * How far a book has been read, kept beside the last position so the
+     * library can show it without opening the book's JSON.
+     *
+     * Stored as `chapter|percent`, one key per book: a book never opened has
+     * no key at all, which is how the library tells "not started" from
+     * "started at the first verse".
+     */
+    fun saveBookProgress(bookId: String, chapterNumber: Int, percent: Int) {
+        prefs.edit()
+            .putString("progress_$bookId", "$chapterNumber|${percent.coerceIn(0, 100)}")
+            .apply()
+    }
+
+    /** The chapter and percentage a book was left at, or null if never opened. */
+    fun getBookProgress(bookId: String): Pair<Int, Int>? {
+        val raw = prefs.getString("progress_$bookId", null) ?: return null
+        val parts = raw.split("|")
+        if (parts.size != 2) return null
+        val chapter = parts[0].toIntOrNull() ?: return null
+        return chapter to (parts[1].toIntOrNull() ?: 0)
+    }
+
+    /** Every book's chapter and percentage, for the library list. */
+    fun getAllBookProgress(catalog: List<CatalogItem>): Map<String, Pair<Int, Int>> =
+        catalog.mapNotNull { item -> getBookProgress(item.id)?.let { item.id to it } }.toMap()
+
     fun saveLastRead(bookId: String, chapterNumber: Int, entryId: String? = null) {
         val editor = prefs.edit()
             .putString("last_book", bookId)

@@ -15,6 +15,9 @@ public sealed class AppState : INotifyPropertyChanged
     public IReadOnlyList<BookSummary> Catalog { get; private set; }
     public IReadOnlyList<BookmarkItem> Bookmarks { get; private set; }
     public ReadingState? ReadingState { get; private set; }
+
+    /// <summary>How far every book has been read, for the bars in the library.</summary>
+    public Dictionary<string, (int Chapter, int Percent)> BookProgress { get; private set; } = new();
     public UserPrefs Prefs { get; }
 
     private string _activeCollection = "prasthana";
@@ -151,6 +154,7 @@ public sealed class AppState : INotifyPropertyChanged
         Catalog = db.GetCatalog();
         Bookmarks = db.GetBookmarks();
         ReadingState = db.GetReadingState();
+        BookProgress = db.GetBookProgress();
         _tourStep = Prefs.TourCompleted ? null : 0;
     }
 
@@ -299,13 +303,14 @@ public sealed class AppState : INotifyPropertyChanged
     public void SelectFlatEntry(int flatIndex)
     {
         if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
-        ApplyFlatRow(FlatEntries[flatIndex]);
+        ApplyFlatRow(flatIndex);
         ScrollToEntryRequested?.Invoke(flatIndex);
     }
 
-    private void ApplyFlatRow(FlatEntry row)
+    private void ApplyFlatRow(int flatIndex)
     {
-        if (ActiveBook is null) return;
+        if (ActiveBook is null || flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
+        var row = FlatEntries[flatIndex];
 
         if (ActiveChapterNum != row.ChapterNumber)
         {
@@ -322,6 +327,8 @@ public sealed class AppState : INotifyPropertyChanged
         Db.SaveReadingState(rs);
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
+        // How far the book has been read, from the verse's place among its rows.
+        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count);
     }
 
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>

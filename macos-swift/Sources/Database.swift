@@ -216,6 +216,12 @@ final class AppDatabase {
                 chapter_number INTEGER NOT NULL,
                 entry_index INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS book_progress (
+                book_id TEXT PRIMARY KEY,
+                chapter_number INTEGER NOT NULL DEFAULT 1,
+                percent INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             CREATE TABLE IF NOT EXISTS prefs (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 theme_mode TEXT NOT NULL DEFAULT 'system',
@@ -538,6 +544,39 @@ final class AppDatabase {
         let prefix = start > 0 ? "…" : ""
         let suffix = end < text.length ? "…" : ""
         return prefix + body + suffix
+    }
+
+    /// How far every book has been read: the chapter it was left at and its
+    /// whole percentage. A book with no row here has never been opened.
+    func getBookProgress() -> [String: (chapter: Int, percent: Int)] {
+        var out: [String: (chapter: Int, percent: Int)] = [:]
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(userDb, "SELECT book_id, chapter_number, percent FROM book_progress", -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                out[colText(stmt, 0)] = (Int(sqlite3_column_int(stmt, 1)), Int(sqlite3_column_int(stmt, 2)))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return out
+    }
+
+    func saveBookProgress(_ bookId: String, chapter: Int, percent: Int) {
+        var stmt: OpaquePointer?
+        let sql = """
+        INSERT INTO book_progress (book_id, chapter_number, percent, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(book_id) DO UPDATE SET
+            chapter_number = excluded.chapter_number,
+            percent = excluded.percent,
+            updated_at = CURRENT_TIMESTAMP
+        """
+        if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(chapter))
+            sqlite3_bind_int(stmt, 3, Int32(max(0, min(100, percent))))
+            sqlite3_step(stmt)
+        }
+        sqlite3_finalize(stmt)
     }
 
     func getBookmarks() -> [BookmarkItem] {

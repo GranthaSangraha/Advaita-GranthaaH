@@ -1232,6 +1232,51 @@ public partial class MainWindow : Window
         }
         stack.Children.Add(chapterRow);
 
+        // How far the book has been read: a thin bar and its percentage, or
+        // "not opened yet" for a grantha with no reading behind it.
+        if (_state.BookProgress.TryGetValue(book.Id, out var progress))
+        {
+            var progRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
+            var percentText = new TextBlock
+            {
+                Text = $"{L.Num(progress.Percent)}%",
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 11.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = pal.Accent,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            DockPanel.SetDock(percentText, Dock.Right);
+            progRow.Children.Add(percentText);
+            var barGrid = new Grid { Height = 3, VerticalAlignment = VerticalAlignment.Center };
+            barGrid.Children.Add(new Border
+            {
+                Background = pal.AccentSoft,
+                CornerRadius = new CornerRadius(2)
+            });
+            barGrid.Children.Add(new Border
+            {
+                Background = pal.Accent,
+                CornerRadius = new CornerRadius(2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Width = 210 * Math.Clamp(progress.Percent, 0, 100) / 100.0
+            });
+            progRow.Children.Add(barGrid);
+            stack.Children.Add(progRow);
+        }
+        else
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("अद्यापि न उद्घाटितम्", "Not opened yet"),
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12,
+                Foreground = pal.Muted,
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+        }
+
         if (showAuthor && !string.IsNullOrEmpty(book.AuthorSa))
         {
             stack.Children.Add(new TextBlock

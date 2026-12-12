@@ -435,7 +435,14 @@ struct LibraryView: View {
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14)], spacing: 14) {
                                 ForEach(Array(filteredBooks.enumerated()), id: \.element.id) { idx, book in
-                                    BookCard(book: book, pal: pal, lang: lang, showAuthor: mixedAuthors, highlighted: model.tourStep == 3 && idx == 0) {
+                                    BookCard(
+                                        book: book,
+                                        pal: pal,
+                                        lang: lang,
+                                        showAuthor: mixedAuthors,
+                                        highlighted: model.tourStep == 3 && idx == 0,
+                                        percent: model.bookProgress[book.id]?.percent
+                                    ) {
                                         model.openBook(book.id)
                                     }
                                 }
@@ -495,6 +502,8 @@ struct BookCard: View {
     let lang: UILanguage
     var showAuthor: Bool = false
     var highlighted: Bool = false
+    /// How far the book has been read, or nil when it has never been opened.
+    var percent: Int? = nil
     let action: () -> Void
 
     /// The author sometimes carries its commentary in parentheses
@@ -548,6 +557,24 @@ struct BookCard: View {
                         .font(devaFont(12.5))
                         .foregroundColor(pal.muted)
                         .lineLimit(2)
+                }
+                if let percent {
+                    // How far the book has been read, at its own foot.
+                    HStack(spacing: 8) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(pal.accent.opacity(0.18))
+                                Capsule()
+                                    .fill(pal.accent)
+                                    .frame(width: max(0, geo.size.width * CGFloat(percent) / 100))
+                            }
+                        }
+                        .frame(height: 3)
+                        Text("\(num(percent))%")
+                            .font(uiFont(11.5, weight: .bold))
+                            .foregroundColor(pal.accent)
+                    }
+                    .frame(height: 14)
                 }
                 if !book.teekaOptions.isEmpty {
                     Text(book.teekaOptions.map(\.nameSa).joined(separator: " • "))
