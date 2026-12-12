@@ -32,6 +32,14 @@ final class AppModel: ObservableObject {
     @Published var flatEntries: [FlatEntry] = []
     @Published var activeEntryIndex: Int = 0
     @Published var scrollTargetIndex: Int?
+    /// The last place the reader was asked to show, whether or not it is still
+    /// a change: opening the verse it is already on has to jump again, and a
+    /// value that is cleared before being set again is not seen as a change.
+    private(set) var lastScrollRequest: Int?
+    /// Counts the jumps asked for. A place is not a change when it is asked
+    /// for twice, so the count is what the page watches: opening the same
+    /// verse again always moves it.
+    @Published private(set) var scrollRequestToken: Int = 0
 
     @Published var showToc: Bool = true
     @Published var sideBySide: Bool = true
@@ -248,6 +256,8 @@ final class AppModel: ObservableObject {
     /// when re-selecting the current target so a jump is never swallowed.
     private func requestScroll(to flatIndex: Int) {
         guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        lastScrollRequest = flatIndex
+        scrollRequestToken += 1
         if scrollTargetIndex == flatIndex {
             scrollTargetIndex = nil
             DispatchQueue.main.async { [weak self] in
@@ -295,6 +305,20 @@ final class AppModel: ObservableObject {
                 )
             }
         }
+    }
+
+    /// Record the place the page was opened at, once the jump has landed.
+    ///
+    /// The frame that reports the top of the page is delivered before a jump,
+    /// even with the frames ignored: it was queued before, so it writes the top
+    /// over the place the card named. The place the page was opened at is
+    /// known, so it is written back after the jump — where reading is.
+    func recordPlace(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+        activeChapterNum = row.chapterNumber
+        activeEntryIndex = row.entry.entryIndex
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
     }
 
     /// Called by the reader as the user scrolls. Highlights the row at the top of

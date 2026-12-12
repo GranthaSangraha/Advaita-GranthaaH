@@ -673,20 +673,26 @@ struct ReaderView: View {
         }
     }
 
-    /// Scroll to the place the book was left at, and hold it there.
+    /// Open the page at the place its grantha was left at.
     ///
-    /// The lazy list lays its verses out over the first moments after it
-    /// appears, and a jump made while it is still laying out is undone when the
-    /// content settles — the page then stays at the top, whatever the card said.
-    /// The same target is asked for again a moment later, which is the same
-    /// place and costs nothing if it already holds.
-    private func holdScroll(_ proxy: ScrollViewProxy) {
-        guard let target = model.scrollTargetIndex else { return }
+    /// The place is set on the page's own scroll position — twice, with a nil
+    /// in between, because a position set to the value it already holds need
+    /// not move anything. It is set again a moment later, after the lazy list
+    /// has laid its verses out, since that is when the first one is undone.
+    private func jumpToScrollPosition(_ proxy: ScrollViewProxy) {
+        guard let target = model.scrollTargetIndex ?? model.lastScrollRequest else {
+            return
+        }
         suppressScrollFollowing()
-        for delay in [0.0, 0.2, 0.5, 0.9] {
+        for delay in [0.0, 0.25, 0.7] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 proxy.scrollTo(target, anchor: .top)
             }
+        }
+        // The place is written back after the jump: the frame at the top was
+        // reported before it, and that report is what would otherwise stand.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            model.recordPlace(target)
         }
     }
 
@@ -1057,19 +1063,18 @@ struct ReaderView: View {
                         .onChange(of: model.hitScrollToken) { _ in
                             scrollToMatch(proxy)
                         }
-                        .onChange(of: model.scrollTargetIndex) { target in
-                            if let target, target >= 0, target < model.flatEntries.count {
-                                suppressScrollFollowing()
-                                proxy.scrollTo(target, anchor: .top)
-                            }
+                        .onChange(of: model.scrollRequestToken) { _ in
+                            // The count changes with every jump, so opening
+                            // the verse the page already shows moves it again.
+                            jumpToScrollPosition(proxy)
                         }
                         .onChange(of: model.flatEntries) { _ in
-                            // A new book replaced the content: jump to the saved
-                            // position without reporting it as a scroll.
-                            holdScroll(proxy)
+                            // A new book replaced the content: open at its
+                            // saved place without reporting it as a scroll.
+                            jumpToScrollPosition(proxy)
                         }
                         .onAppear {
-                            holdScroll(proxy)
+                            jumpToScrollPosition(proxy)
                             // A hit opened from the library search is opened
                             // before this page exists, so the change that says
                             // "jump" has already gone by: the jump is made
