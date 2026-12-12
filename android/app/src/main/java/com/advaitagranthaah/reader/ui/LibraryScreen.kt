@@ -86,6 +86,8 @@ fun LibraryScreen(
     onUiLanguageChanged: (UiLanguage) -> Unit,
     uiScale: Float = DEFAULT_UI_SCALE,
     onUiScaleChanged: (Float) -> Unit = {},
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
     initialShowOnboarding: Boolean = false,
     onOnboardingCompleted: () -> Unit = {},
     onThemeChanged: (ReadingTheme) -> Unit,
@@ -428,6 +430,8 @@ fun LibraryScreen(
 
     if (showDisplay) {
         ReadingSettingsSheet(
+            granthaFont = granthaFont,
+            onGranthaFontChanged = onGranthaFontChanged,
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,

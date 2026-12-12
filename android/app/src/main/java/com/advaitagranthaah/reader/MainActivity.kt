@@ -339,6 +339,11 @@ class MainActivity : ComponentActivity() {
                             onHitsLoaded = { q, found ->
                                 libraryHitsQuery = q
                                 libraryHits = found
+                            },
+                            granthaFont = granthaFont,
+                            onGranthaFontChanged = { on ->
+                                granthaFont = on
+                                repo.saveGranthaFont(on)
                             }
                         )
                     } else {
