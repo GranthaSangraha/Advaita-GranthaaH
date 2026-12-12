@@ -38,7 +38,7 @@ enum PositionLabel {
             if words.isEmpty { continue }
             // The unit can sit anywhere in the part ("मन्त्रः १५"), and the
             // number is either the ordinal it opens with or the digit it holds.
-            let number = (ordinals.first { words[0].hasPrefix($0.0) }?.1
+            let number = (ordinals.first { words[0].unicodeScalars.starts(with: $0.0.unicodeScalars) }?.1
                 ?? words.first { $0.contains(where: { ("०"..."९").contains($0) }) })
                 .map { $0.filter { ("०"..."९").contains($0) } }
             let unit = words.compactMap { units[$0] }.first

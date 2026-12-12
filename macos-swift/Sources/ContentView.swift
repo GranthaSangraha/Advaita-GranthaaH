@@ -670,6 +670,23 @@ struct ReaderView: View {
         }
     }
 
+    /// Scroll to the place the book was left at, and hold it there.
+    ///
+    /// The lazy list lays its verses out over the first moments after it
+    /// appears, and a jump made while it is still laying out is undone when the
+    /// content settles — the page then stays at the top, whatever the card said.
+    /// The same target is asked for again a moment later, which is the same
+    /// place and costs nothing if it already holds.
+    private func holdScroll(_ proxy: ScrollViewProxy) {
+        guard let target = model.scrollTargetIndex else { return }
+        suppressScrollFollowing()
+        for delay in [0.0, 0.2, 0.5, 0.9] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                proxy.scrollTo(target, anchor: .top)
+            }
+        }
+    }
+
     /// Bring the piece a search hit was found in to the middle of the page, so
     /// the marked word is on the screen the moment the verse opens.
     ///
@@ -1046,20 +1063,10 @@ struct ReaderView: View {
                         .onChange(of: model.flatEntries) { _ in
                             // A new book replaced the content: jump to the saved
                             // position without reporting it as a scroll.
-                            suppressScrollFollowing()
-                            if let target = model.scrollTargetIndex {
-                                DispatchQueue.main.async {
-                                    proxy.scrollTo(target, anchor: .top)
-                                }
-                            }
+                            holdScroll(proxy)
                         }
                         .onAppear {
-                            if let target = model.scrollTargetIndex {
-                                suppressScrollFollowing()
-                                DispatchQueue.main.async {
-                                    proxy.scrollTo(target, anchor: .top)
-                                }
-                            }
+                            holdScroll(proxy)
                             // A hit opened from the library search is opened
                             // before this page exists, so the change that says
                             // "jump" has already gone by: the jump is made
