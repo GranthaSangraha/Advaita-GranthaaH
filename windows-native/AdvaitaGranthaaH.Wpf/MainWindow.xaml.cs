@@ -1347,7 +1347,10 @@ public partial class MainWindow : Window
         var btn = UiHelpers.CreatePlainButton(card);
         btn.Click += (_, _) =>
         {
-            _state.OpenBook(book.Id);
+            // A grantha with a place recorded opens there, not at its first
+            // verse: the card carries the chapter and the verse it stopped at.
+            var at = _state.BookProgress.TryGetValue(book.Id, out var progress) ? progress : null;
+            _state.OpenBookAtEntry(book.Id, at?.EntryId, at?.Chapter);
             RenderAll();
         };
         return btn;

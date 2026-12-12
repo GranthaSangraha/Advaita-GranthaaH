@@ -263,20 +263,29 @@ final class AppModel: ObservableObject {
         // A verse is one entry, so its ordinal is the fraction read.
         if let flat = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex), !flatEntries.isEmpty {
             let percent = max(1, min(100, ((flat + 1) * 100) / flatEntries.count))
-            // Where it stopped, in the grantha's own units, not only its
-            // heading: अध्यायः · ब्राह्मणम् · मन्त्रः १२.
+            // Where it stopped, in the grantha's own units and short enough
+            // for one line: १ अ. · १ ब्र. · २ मं.
             let verse = flatEntries[flat].entry
-            let chapterTitle = chapters.first { $0.number == chapter }?.titleSa ?? ""
             let heading = PositionLabel.sa(
-                chapterTitle: chapterTitle,
-                heading: verse.heading,
-                moola: verse.moola,
-                verseUnit: PositionLabel.verseUnit(bookId: book.id, collection: book.collection)
+                chapterNumber: chapter,
+                chapterUnit: SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0,
+                heading: verse.heading
             )
             let known = bookProgress[book.id]
             if known?.percent != percent || known?.heading != heading {
-                db.saveBookProgress(book.id, chapter: chapter, percent: percent, heading: heading)
-                bookProgress[book.id] = BookProgress(chapter: chapter, percent: percent, heading: heading)
+                db.saveBookProgress(
+                    book.id,
+                    chapter: chapter,
+                    percent: percent,
+                    heading: heading,
+                    entryId: verse.entryId
+                )
+                bookProgress[book.id] = BookProgress(
+                    chapter: chapter,
+                    percent: percent,
+                    heading: heading,
+                    entryId: verse.entryId
+                )
             }
         }
     }

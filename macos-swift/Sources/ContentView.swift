@@ -442,9 +442,18 @@ struct LibraryView: View {
                                         showAuthor: mixedAuthors,
                                         highlighted: model.tourStep == 3 && idx == 0,
                                         percent: model.bookProgress[book.id]?.percent,
-                                        heading: model.bookProgress[book.id]?.heading ?? ""
+                                        heading: model.bookProgress[book.id]?.heading ?? "",
+                                        resumeChapter: model.bookProgress[book.id]?.chapter,
+                                        resumeEntryId: model.bookProgress[book.id]?.entryId
                                     ) {
-                                        model.openBook(book.id)
+                                        // A grantha with a place recorded opens
+                                        // there, not at its first verse.
+                                        let at = model.bookProgress[book.id]
+                                        model.openBook(
+                                            book.id,
+                                            chapter: at?.chapter,
+                                            entryId: at?.entryId
+                                        )
                                     }
                                 }
                             }
@@ -507,6 +516,9 @@ struct BookCard: View {
     var percent: Int? = nil
     /// Where reading stopped, in the text's own words.
     var heading: String = ""
+    /// The verse it stopped at, so the card opens there.
+    var resumeChapter: Int? = nil
+    var resumeEntryId: String? = nil
     let action: () -> Void
 
     /// The author sometimes carries its commentary in parentheses

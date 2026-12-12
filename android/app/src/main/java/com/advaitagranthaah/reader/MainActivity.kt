@@ -390,10 +390,14 @@ class MainActivity : ComponentActivity() {
                                 repo.saveLastRead(currentBook.id, ch, entryId)
                                 lastRead = LastReadPosition(currentBook.id, ch, entryId)
                             },
-                            onProgressChanged = { chapter, percent, heading ->
-                                repo.saveBookProgress(currentBook.id, chapter, percent, heading)
-                                bookProgress = bookProgress +
-                                    (currentBook.id to BookProgress(chapter, percent, heading))
+                            onProgressChanged = { chapter, entryId, percent, heading ->
+                                repo.saveBookProgress(currentBook.id, chapter, entryId, percent, heading)
+                                bookProgress = bookProgress + (currentBook.id to BookProgress(
+                                    chapter = chapter,
+                                    entryId = entryId,
+                                    percent = percent,
+                                    heading = heading
+                                ))
                             },
                             onFontSizeChanged = { size ->
                                 fontSize = size

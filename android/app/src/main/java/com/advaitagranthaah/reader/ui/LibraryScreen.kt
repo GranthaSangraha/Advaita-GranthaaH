@@ -634,7 +634,10 @@ private fun LibraryList(
                     item = continueItem,
                     chapter = continueTarget.chapterNumber,
                     percent = progress[continueItem.id]?.percent,
-                    onClick = { onContinue(continueItem, continueTarget.chapterNumber, continueTarget.entryId) }
+                    onClick = {
+                        val at = progress[continueItem.id]
+                        onContinue(continueItem, continueTarget.chapterNumber, at?.entryId ?: continueTarget.entryId)
+                    }
                 )
             }
         }
@@ -660,7 +663,12 @@ private fun LibraryList(
                     item = row,
                     percent = progress[row.id]?.percent,
                     heading = progress[row.id]?.heading,
-                    onClick = { onOpen(row) },
+                    // A grantha with a place recorded opens there, not at its
+                    // first verse.
+                    onClick = {
+                        val at = progress[row.id]
+                        if (at != null) onContinue(row, at.chapter, at.entryId) else onOpen(row)
+                    },
                     modifier = if (groupIndex == 0 && index == 0) firstRowTarget else Modifier
                 )
             }

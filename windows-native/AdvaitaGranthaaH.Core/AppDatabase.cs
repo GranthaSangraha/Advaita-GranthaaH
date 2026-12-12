@@ -88,6 +88,7 @@ public sealed class AppDatabase : IDisposable
                 chapter_number INTEGER NOT NULL DEFAULT 1,
                 percent INTEGER NOT NULL DEFAULT 0,
                 heading TEXT NOT NULL DEFAULT '',
+                entry_id TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             CREATE TABLE IF NOT EXISTS prefs (
@@ -147,6 +148,7 @@ public sealed class AppDatabase : IDisposable
         EnsureColumn("prefs", "ui_language", "TEXT NOT NULL DEFAULT 'sa'");
         EnsureColumn("prefs", "grantha_font", "INTEGER NOT NULL DEFAULT 1");
         EnsureColumn("book_progress", "heading", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn("book_progress", "entry_id", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("bookmarks", "collection", "TEXT NOT NULL DEFAULT ''");
     }
 
@@ -203,7 +205,7 @@ public sealed class AppDatabase : IDisposable
         var map = new Dictionary<string, BookProgress>();
         if (_userDb is null) return map;
         using var cmd = _userDb.CreateCommand();
-        cmd.CommandText = "SELECT book_id, chapter_number, percent, heading FROM book_progress";
+        cmd.CommandText = "SELECT book_id, chapter_number, percent, heading, entry_id FROM book_progress";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -212,29 +214,32 @@ public sealed class AppDatabase : IDisposable
             {
                 Chapter = reader.IsDBNull(1) ? 1 : reader.GetInt32(1),
                 Percent = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
-                Heading = reader.IsDBNull(3) ? "" : reader.GetString(3)
+                Heading = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                EntryId = reader.IsDBNull(4) ? "" : reader.GetString(4)
             };
         }
         return map;
     }
 
-    public void SaveBookProgress(string bookId, int chapter, int percent, string heading)
+    public void SaveBookProgress(string bookId, int chapter, int percent, string heading, string entryId)
     {
         if (_userDb is null) return;
         using var cmd = _userDb.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO book_progress (book_id, chapter_number, percent, heading, updated_at)
-            VALUES ($id, $chapter, $percent, $heading, CURRENT_TIMESTAMP)
+            INSERT INTO book_progress (book_id, chapter_number, percent, heading, entry_id, updated_at)
+            VALUES ($id, $chapter, $percent, $heading, $entry, CURRENT_TIMESTAMP)
             ON CONFLICT(book_id) DO UPDATE SET
                 chapter_number = excluded.chapter_number,
                 percent = excluded.percent,
                 heading = excluded.heading,
+                entry_id = excluded.entry_id,
                 updated_at = CURRENT_TIMESTAMP
             """;
         cmd.Parameters.AddWithValue("$id", bookId);
         cmd.Parameters.AddWithValue("$chapter", chapter);
         cmd.Parameters.AddWithValue("$percent", Math.Clamp(percent, 0, 100));
         cmd.Parameters.AddWithValue("$heading", heading ?? "");
+        cmd.Parameters.AddWithValue("$entry", entryId ?? "");
         cmd.ExecuteNonQuery();
     }
 

@@ -33,7 +33,12 @@ const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
 
 /** Where a book was left: its chapter, how far that is, and the verse's label. */
-data class BookProgress(val chapter: Int, val percent: Int, val heading: String)
+data class BookProgress(
+    val chapter: Int,
+    val percent: Int,
+    val heading: String,
+    val entryId: String
+)
 
 data class LastReadPosition(
     val bookId: String,
@@ -286,12 +291,22 @@ class OfflineRepository(private val context: Context) {
      * no key at all, which is how the library tells "not started" from
      * "started at the first verse".
      */
-    fun saveBookProgress(bookId: String, chapterNumber: Int, percent: Int, heading: String) {
-        // The heading is the verse's own label ("अध्यायः २ · मन्त्रः १४"), so the
-        // library can say where reading stopped without opening the book.
+    fun saveBookProgress(
+        bookId: String,
+        chapterNumber: Int,
+        entryId: String,
+        percent: Int,
+        heading: String
+    ) {
+        // The heading is the place in the grantha's own units, and the entry is
+        // what opening the grantha has to scroll to, so the library both says
+        // where reading stopped and takes the reader back there.
         val clean = heading.replace("|", " ").take(120)
         prefs.edit()
-            .putString("progress_$bookId", "$chapterNumber|${percent.coerceIn(0, 100)}|$clean")
+            .putString(
+                "progress_$bookId",
+                "$chapterNumber|${percent.coerceIn(0, 100)}|${entryId.replace("|", "")}|$clean"
+            )
             .apply()
     }
 
@@ -299,9 +314,14 @@ class OfflineRepository(private val context: Context) {
     fun getBookProgress(bookId: String): BookProgress? {
         val raw = prefs.getString("progress_$bookId", null) ?: return null
         val parts = raw.split("|")
-        if (parts.size < 2) return null
+        if (parts.size < 3) return null
         val chapter = parts[0].toIntOrNull() ?: return null
-        return BookProgress(chapter, parts[1].toIntOrNull() ?: 0, parts.getOrElse(2) { "" })
+        return BookProgress(
+            chapter = chapter,
+            percent = parts[1].toIntOrNull() ?: 0,
+            heading = parts.getOrElse(3) { "" },
+            entryId = parts[2]
+        )
     }
 
     /** Every book's progress, for the library list. */

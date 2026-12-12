@@ -193,6 +193,20 @@ public sealed class AppState : INotifyPropertyChanged
         return Toc.Where(t => t.SubSection == ActivePada || string.IsNullOrEmpty(t.SubSection)).ToList();
     }
 
+    /// <summary>Opens a grantha at the verse it was left at, which is what a
+    /// library card with a recorded place does.</summary>
+    public void OpenBookAtEntry(string bookId, string? entryId, int? chapter = null)
+    {
+        OpenBook(bookId, chapter);
+        if (string.IsNullOrEmpty(entryId)) return;
+        for (int i = 0; i < FlatEntries.Count; i++)
+        {
+            if (FlatEntries[i].Entry.EntryId != entryId) continue;
+            SelectFlatEntry(i);
+            return;
+        }
+    }
+
     public void OpenBook(string bookId, int? chapter = null, int entryIndex = 0)
     {
         var book = Catalog.FirstOrDefault(b => b.Id == bookId);
@@ -328,14 +342,11 @@ public sealed class AppState : INotifyPropertyChanged
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
         // How far the book has been read, from the verse's place among its rows.
-        // Where it stopped, in the grantha's own units, not only its heading.
-        var chapterTitle = Chapters.FirstOrDefault(c => c.Number == row.ChapterNumber)?.TitleSa ?? "";
-        var label = SanskritFormat.PositionLabel(
-            chapterTitle,
-            row.Entry.Heading,
-            row.Entry.Moola,
-            SanskritFormat.VerseUnit(ActiveBook.Id, ActiveBook.Collection));
-        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, label);
+        // Where it stopped, in the grantha's own units and short enough for
+        // one line: १ अ. · १ ब्र. · २ मं.
+        var (chapterUnit, _) = SanskritFormat.DivisionTerms(ActiveBook.Id, ActiveBook.Collection);
+        var label = SanskritFormat.PositionLabel(row.ChapterNumber, chapterUnit, row.Entry.Heading);
+        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, label, row.Entry.EntryId);
     }
 
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>

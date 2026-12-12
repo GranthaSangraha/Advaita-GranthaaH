@@ -52,33 +52,54 @@ public static class SanskritFormat
         };
     }
 
-    /// <summary>The verse number a mūla ends with ("… ॥१२॥"), or null.</summary>
-    public static string? TrailingVerseNumber(string moola)
+    /// <summary>The unit words as a heading holds them, and how they shorten.</summary>
+    private static readonly Dictionary<string, string> UnitAbbrev = new()
     {
-        if (string.IsNullOrWhiteSpace(moola)) return null;
-        var match = System.Text.RegularExpressions.Regex.Match(moola.Trim(), "[०-९]+\\s*॥\\s*$");
-        if (!match.Success) return null;
-        var digits = new string(match.Value.Where(c => c >= '०' && c <= '९').ToArray());
-        return digits.Length == 0 ? null : digits;
+        ["ब्राह्मणम्"] = "ब्र.", ["खण्डः"] = "ख.", ["कण्डः"] = "क.", ["पादः"] = "प.",
+        ["मन्त्रः"] = "मं.", ["सूत्रम्"] = "सू.", ["श्लोकः"] = "श्लो.", ["अनुवाकः"] = "अनु.",
+        ["विभागः"] = "वि.", ["वर्णकम्"] = "व.", ["वल्ली"] = "व.", ["प्रकरणम्"] = "प्र.",
+        ["परिच्छेदः"] = "परि.",
+    };
+
+    /// <summary>The ordinal a heading starts with, and the digit it becomes.</summary>
+    private static readonly (string Word, string Digit)[] Ordinals =
+    {
+        ("प्रथम", "१"), ("द्वितीय", "२"), ("तृतीय", "३"), ("चतुर्थ", "४"), ("पञ्चम", "५"),
+        ("षष्ठ", "६"), ("सप्तम", "७"), ("अष्टम", "८"), ("नवम", "९"), ("दशम", "१०"),
+        ("एकादश", "११"), ("द्वादश", "१२"), ("त्रयोदश", "१३"), ("चतुर्दश", "१४"),
+        ("पञ्चदश", "१५"), ("षोडश", "१६"),
+    };
+
+    private static string Deva(int value)
+    {
+        const string digits = "०१२३४५६७८९";
+        return string.Concat(value.ToString().Select(c => c is >= '0' and <= '9' ? digits[c - '0'] : c));
     }
 
-    /// <summary>The text's own word for one verse: a sūtra in the Brahma
-    /// Sūtras, a śloka in the Gītā and the stotras, a mantra elsewhere.</summary>
-    public static string VerseUnit(string bookId, string collection)
+    /// <summary>One part of a heading, shortened: "प्रथमं ब्राह्मणम्" → "१ ब्र.".</summary>
+    private static string Shorten(string part)
     {
-        if (bookId == "brahmasutra") return "सूत्रम्";
-        if (bookId == "gita" || collection == "stotra") return "श्लोकः";
-        return "मन्त्रः";
+        var words = part.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (words.Count == 0) return "";
+        foreach (var (word, digit) in Ordinals)
+        {
+            if (words[0].StartsWith(word, StringComparison.Ordinal)) { words[0] = digit; break; }
+        }
+        if (UnitAbbrev.TryGetValue(words[^1], out var unit)) words[^1] = unit;
+        return string.Join(" ", words);
     }
 
-    /// <summary>Where reading stopped, in the grantha's own units:
-    /// "तृतीयोऽध्यायः · तृतीयं ब्राह्मणम् · मन्त्रः १२".</summary>
-    public static string PositionLabel(string chapterTitle, string heading, string moola, string verseUnit)
+    /// <summary>Where reading stopped, short enough for one line:
+    /// "१ अ. · १ ब्र. · २ मं.". The heading already names the inner unit and
+    /// the verse, so the verse is never added twice.</summary>
+    public static string PositionLabel(int chapterNumber, string chapterUnit, string heading)
     {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(chapterTitle)) parts.Add(chapterTitle);
-        if (!string.IsNullOrWhiteSpace(heading)) parts.Add(heading);
-        if (TrailingVerseNumber(moola) is { } number) parts.Add($"{verseUnit} {number}");
+        var parts = new List<string> { $"{Deva(chapterNumber)} {(UnitAbbrev.TryGetValue(chapterUnit, out var unit) ? unit : chapterUnit)}" };
+        foreach (var part in heading.Split('•'))
+        {
+            var shortened = Shorten(part);
+            if (shortened.Length > 0) parts.Add(shortened);
+        }
         return string.Join(" · ", parts);
     }
 

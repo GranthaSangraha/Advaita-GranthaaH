@@ -67,6 +67,8 @@ public sealed class BookProgress
     public int Chapter { get; set; } = 1;
     public int Percent { get; set; }
     public string Heading { get; set; } = "";
+    /// <summary>The verse itself, so a grantha opens where reading stopped.</summary>
+    public string EntryId { get; set; } = "";
 }
 
 public sealed class UserPrefs
