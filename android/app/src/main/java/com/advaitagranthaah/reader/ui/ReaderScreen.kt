@@ -2104,6 +2104,31 @@ fun ReadingSettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // The two faces, one above the other: the bundled serif and
+                    // the device's own. If they look the same, the bundled
+                    // face is not being loaded at all, and that is what has to
+                    // be fixed rather than the choice.
+                    Text(
+                        text = t(lang, "ग्रन्थाक्षरम्", "Grantha serif"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewPalette.muted
+                    )
+                    Text(
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, GranthaSerifFamily),
+                        color = previewPalette.text
+                    )
+                    Text(
+                        text = t(lang, "यन्त्राक्षरम्", "Device face"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewPalette.muted
+                    )
+                    Text(
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, DeviceSerifFamily),
+                        color = previewPalette.text
+                    )
+                    Spacer(Modifier.height(8.dp))
                     // Two lines of verse and three of prose, because line
                     // spacing can only be seen between lines.
                     Text(
