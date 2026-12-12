@@ -32,6 +32,11 @@ final class AppModel: ObservableObject {
     @Published var flatEntries: [FlatEntry] = []
     @Published var activeEntryIndex: Int = 0
     @Published var scrollTargetIndex: Int?
+    /// When the grantha was opened. A frame that reports the top of the page
+    /// is delivered in the first moments after it, before a jump has landed,
+    /// and taking it for the place would move both the record and the page.
+    private var openedAt: Date = .distantPast
+
     /// The last place the reader was asked to show, whether or not it is still
     /// a change: opening the verse it is already on has to jump again, and a
     /// value that is cleared before being set again is not seen as a change.
@@ -158,6 +163,7 @@ final class AppModel: ObservableObject {
         openHitSnippet = nil
         hitChunkId = nil
         openHitEntryId = nil
+        openedAt = Date()
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -326,6 +332,10 @@ final class AppModel: ObservableObject {
     /// remembers the position — but never schedules a programmatic scroll.
     func noteVisibleFlatIndex(_ flatIndex: Int) {
         guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        // The first reports after an open come from the top of a page that has
+        // not been jumped yet: they are not where reading is, and they put both
+        // the record and the page back.
+        guard Date().timeIntervalSince(openedAt) > 1.5 else { return }
         let row = flatEntries[flatIndex]
 
         if activeEntryIndex != row.entry.entryIndex {
