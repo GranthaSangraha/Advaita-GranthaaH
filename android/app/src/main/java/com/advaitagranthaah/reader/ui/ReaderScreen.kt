@@ -524,7 +524,7 @@ fun ReaderScreen(
                         else ((index + 1) * 100) / flatEntries.size
                     // Where it stopped, in the grantha's own units.
                     val label = positionLabelSa(
-                        chapterTitle = chapters.firstOrNull { it.number == fe.chapterNumber }?.titleSa ?: "",
+                        chapterTitle = book.chapters.firstOrNull { it.number == fe.chapterNumber }?.titleSa ?: "",
                         heading = fe.entry.heading,
                         moola = fe.entry.moola,
                         verseUnit = verseUnitSa(book.id, book.collection)
