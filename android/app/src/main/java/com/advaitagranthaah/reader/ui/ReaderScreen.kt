@@ -456,6 +456,20 @@ fun ReaderScreen(
 
     val activeSubSection = visibleFlat?.entry?.subSection ?: ""
 
+    /// Writes the place the page opened at, as the card and the reading list
+    /// read it: the chapter, the verse, and how far that is.
+    fun recordPlace(index: Int) {
+        val fe = flatEntries.getOrNull(index) ?: return
+        onPositionChanged(fe.chapterNumber, fe.entry.id)
+        val percent = if (flatEntries.isEmpty()) 0 else ((index + 1) * 100) / flatEntries.size
+        val label = positionLabelSa(
+            chapterNumber = fe.chapterNumber,
+            chapterUnit = book.divisionSingular(),
+            heading = fe.entry.heading
+        )
+        onProgressChanged(fe.chapterNumber, fe.entry.id, percent, label)
+    }
+
     /// Puts the line an opened hit's words stand on in the middle of the page.
     ///
     /// Where the line stands *inside* the verse does not change however far the
@@ -493,6 +507,11 @@ fun ReaderScreen(
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
+            // The place is where the page opened, whatever a frame reports
+            // before the scroll has landed: it is written after the page has
+            // settled, so the card says where reading actually is.
+            delay(400)
+            recordPlace(targetIndex)
             // The verse is on the page; its matched line may still be a
             // pageful down inside a long ṭīkā.
             jumpToHitLine()

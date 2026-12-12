@@ -16,6 +16,11 @@ public sealed class AppState : INotifyPropertyChanged
     public IReadOnlyList<BookmarkItem> Bookmarks { get; private set; }
     public ReadingState? ReadingState { get; private set; }
 
+    /// <summary>When the grantha was opened. A frame that reports the top of
+    /// the page arrives in the first moments after it, before the scroll has
+    /// landed, and it is not where reading is.</summary>
+    private DateTime _openedAt = DateTime.MinValue;
+
     /// <summary>How far every book has been read, for the bars in the library.</summary>
     public Dictionary<string, BookProgress> BookProgress { get; private set; } = new();
     public UserPrefs Prefs { get; }
@@ -213,6 +218,7 @@ public sealed class AppState : INotifyPropertyChanged
         if (book is null) return;
 
         ActiveBook = book;
+        _openedAt = DateTime.UtcNow;
         ShowBookmarks = false;
         Chapters = Db.GetChapters(bookId);
         ActiveTeekaId = book.TeekaOptions.FirstOrDefault()?.Id ?? "";
@@ -378,6 +384,9 @@ public sealed class AppState : INotifyPropertyChanged
     {
         if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
         if (ActiveBook is null) return;
+        // Reports within the first moments of an open are from the top of a
+        // page that has not scrolled yet, so they are not where reading is.
+        if ((DateTime.UtcNow - _openedAt).TotalSeconds < 1.5) return;
 
         var row = FlatEntries[flatIndex];
         bool changed = false;
