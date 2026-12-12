@@ -1,18 +1,18 @@
 import Foundation
 
-/// Where reading stopped, short enough for one line of the library:
-/// `१ अ. · १ ब्र. · २ मं.`
+/// Where reading stopped, said as shortly as it can be:
+/// `अ.४ ब्रा. ३ मं. १५` — each unit an abbreviation with its own number.
 ///
 /// The heading already names the inner unit and the verse — "प्रथमं ब्राह्मणम् •
-/// मन्त्रः २" — so the verse is never added twice; a heading with no verse
-/// simply reads shorter. Whichever part a text has nothing for is left out.
+/// मन्त्रः २" — so the verse is never said twice; a heading with no verse
+/// reads shorter, and whichever part a text does not have is left out.
 enum PositionLabel {
-    /// The unit words as a heading holds them, and how they are shortened.
+    /// How each unit is cut to a token of the line.
     private static let units: [String: String] = [
-        "ब्राह्मणम्": "ब्र.", "खण्डः": "ख.", "कण्डः": "क.", "पादः": "प.",
-        "मन्त्रः": "मं.", "सूत्रम्": "सू.", "श्लोकः": "श्लो.", "अनुवाकः": "अनु.",
-        "विभागः": "वि.", "वर्णकम्": "व.", "वल्ली": "व.", "प्रकरणम्": "प्र.",
-        "परिच्छेदः": "परि.",
+        "अध्यायः": "अ.", "ब्राह्मणम्": "ब्रा.", "खण्डः": "ख.", "कण्डः": "क.",
+        "पादः": "प.", "मन्त्रः": "मं.", "सूत्रम्": "सू.", "श्लोकः": "श्लो.",
+        "अनुवाकः": "अनु.", "विभागः": "वि.", "वर्णकम्": "व.", "वल्ली": "व.",
+        "प्रकरणम्": "प्र.", "परिच्छेदः": "परि.", "उपनिषद्": "उ.",
     ]
 
     /// The ordinal a heading starts with, and the digit it becomes.
@@ -23,33 +23,35 @@ enum PositionLabel {
         ("पञ्चदश", "१५"), ("षोडश", "१६"),
     ]
 
-    private static func deva(_ value: Int) -> String {
+    private static func deva(_ value: String) -> String {
         let digits: [Character] = ["०", "१", "२", "३", "४", "५", "६", "७", "८", "९"]
-        return String(String(value).map { ch in
+        return String(value.map { ch in
             guard let ascii = ch.asciiValue, ascii >= 48, ascii <= 57 else { return ch }
             return digits[Int(ascii - 48)]
         })
     }
 
-    /// One part of a heading, shortened: "प्रथमं ब्राह्मणम्" → "१ ब्र.".
-    private static func shorten(_ part: String) -> String {
-        var words = part.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return "" }
-        if let ordinal = ordinals.first(where: { words[0].hasPrefix($0.0) }) {
-            words[0] = ordinal.1
-        }
-        if let unit = units[words[words.count - 1]] {
-            words[words.count - 1] = unit
-        }
-        return words.joined(separator: " ")
-    }
-
     static func sa(chapterNumber: Int, chapterUnit: String, heading: String) -> String {
-        var parts = ["\(deva(chapterNumber)) \(units[chapterUnit] ?? chapterUnit)"]
+        var parts = ["\(units[chapterUnit] ?? chapterUnit)\(deva(String(chapterNumber)))"]
         for part in heading.components(separatedBy: "•") {
-            let shortened = shorten(part)
-            if !shortened.isEmpty { parts.append(shortened) }
+            let words = part.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
+            if words.isEmpty { continue }
+            // The unit can sit anywhere in the part ("मन्त्रः १५"), and the
+            // number is either the ordinal it opens with or the digit it holds.
+            let number = (ordinals.first { words[0].hasPrefix($0.0) }?.1
+                ?? words.first { $0.contains(where: { ("०"..."९").contains($0) }) })
+                .map { $0.filter { ("०"..."९").contains($0) } }
+            let unit = words.compactMap { units[$0] }.first
+            if let unit, let number {
+                parts.append("\(unit)\(deva(number))")
+            } else if let unit {
+                parts.append(unit)
+            } else if let number {
+                parts.append(deva(number))
+            } else {
+                parts.append(part.trimmingCharacters(in: .whitespaces))
+            }
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " ")
     }
 }

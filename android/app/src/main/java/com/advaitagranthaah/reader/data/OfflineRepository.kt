@@ -314,13 +314,14 @@ class OfflineRepository(private val context: Context) {
     fun getBookProgress(bookId: String): BookProgress? {
         val raw = prefs.getString("progress_$bookId", null) ?: return null
         val parts = raw.split("|")
-        if (parts.size < 3) return null
-        val chapter = parts[0].toIntOrNull() ?: return null
+        val chapter = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        // A record written before the verse was kept holds only the chapter and
+        // the percentage; it still opens the grantha at that chapter.
         return BookProgress(
             chapter = chapter,
-            percent = parts[1].toIntOrNull() ?: 0,
+            percent = parts.getOrNull(1)?.toIntOrNull() ?: 0,
             heading = parts.getOrElse(3) { "" },
-            entryId = parts[2]
+            entryId = parts.getOrNull(2)?.takeIf { parts.size >= 3 } ?: ""
         )
     }
 

@@ -52,13 +52,13 @@ public static class SanskritFormat
         };
     }
 
-    /// <summary>The unit words as a heading holds them, and how they shorten.</summary>
-    private static readonly Dictionary<string, string> UnitAbbrev = new()
+    /// <summary>How each unit is cut to a token of the place line.</summary>
+    private static readonly Dictionary<string, string> UnitToken = new()
     {
-        ["ब्राह्मणम्"] = "ब्र.", ["खण्डः"] = "ख.", ["कण्डः"] = "क.", ["पादः"] = "प.",
-        ["मन्त्रः"] = "मं.", ["सूत्रम्"] = "सू.", ["श्लोकः"] = "श्लो.", ["अनुवाकः"] = "अनु.",
-        ["विभागः"] = "वि.", ["वर्णकम्"] = "व.", ["वल्ली"] = "व.", ["प्रकरणम्"] = "प्र.",
-        ["परिच्छेदः"] = "परि.",
+        ["अध्यायः"] = "अ.", ["ब्राह्मणम्"] = "ब्रा.", ["खण्डः"] = "ख.", ["कण्डः"] = "क.",
+        ["पादः"] = "प.", ["मन्त्रः"] = "मं.", ["सूत्रम्"] = "सू.", ["श्लोकः"] = "श्लो.",
+        ["अनुवाकः"] = "अनु.", ["विभागः"] = "वि.", ["वर्णकम्"] = "व.", ["वल्ली"] = "व.",
+        ["प्रकरणम्"] = "प्र.", ["परिच्छेदः"] = "परि.", ["उपनिषद्"] = "उ.",
     };
 
     /// <summary>The ordinal a heading starts with, and the digit it becomes.</summary>
@@ -70,37 +70,46 @@ public static class SanskritFormat
         ("पञ्चदश", "१५"), ("षोडश", "१६"),
     };
 
-    private static string Deva(int value)
+    private static string Deva(string value)
     {
         const string digits = "०१२३४५६७८९";
-        return string.Concat(value.ToString().Select(c => c is >= '0' and <= '9' ? digits[c - '0'] : c));
+        return string.Concat(value.Select(c => c is >= '0' and <= '9' ? digits[c - '0'] : c));
     }
 
-    /// <summary>One part of a heading, shortened: "प्रथमं ब्राह्मणम्" → "१ ब्र.".</summary>
-    private static string Shorten(string part)
-    {
-        var words = part.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (words.Count == 0) return "";
-        foreach (var (word, digit) in Ordinals)
-        {
-            if (words[0].StartsWith(word, StringComparison.Ordinal)) { words[0] = digit; break; }
-        }
-        if (UnitAbbrev.TryGetValue(words[^1], out var unit)) words[^1] = unit;
-        return string.Join(" ", words);
-    }
-
-    /// <summary>Where reading stopped, short enough for one line:
-    /// "१ अ. · १ ब्र. · २ मं.". The heading already names the inner unit and
-    /// the verse, so the verse is never added twice.</summary>
+    /// <summary>Where reading stopped, said as shortly as it can be:
+    /// "अ.४ ब्रा. ३ मं. १५". The heading already names the inner unit and
+    /// the verse, so the verse is never said twice.</summary>
     public static string PositionLabel(int chapterNumber, string chapterUnit, string heading)
     {
-        var parts = new List<string> { $"{Deva(chapterNumber)} {(UnitAbbrev.TryGetValue(chapterUnit, out var unit) ? unit : chapterUnit)}" };
+        string unit = UnitToken.TryGetValue(chapterUnit, out var token) ? token : chapterUnit;
+        var parts = new List<string> { $"{unit}{Deva(chapterNumber.ToString())}" };
         foreach (var part in heading.Split('•'))
         {
-            var shortened = Shorten(part);
-            if (shortened.Length > 0) parts.Add(shortened);
+            var words = part.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) continue;
+            string? number = null;
+            foreach (var (word, digit) in Ordinals)
+            {
+                if (words[0].StartsWith(word, StringComparison.Ordinal)) { number = digit; break; }
+            }
+            number ??= words.FirstOrDefault(w => w.Any(c => c is >= '०' and <= '९'));
+            if (number is not null)
+            {
+                number = new string(number.Where(c => c is >= '०' and <= '९').ToArray());
+            }
+            // The unit can sit anywhere in the part ("मन्त्रः १५").
+            string? inner = null;
+            foreach (var word in words)
+            {
+                if (!UnitToken.TryGetValue(word, out inner)) continue;
+                break;
+            }
+            if (inner is not null && number is not null) parts.Add($"{inner}{Deva(number)}");
+            else if (inner is not null) parts.Add(inner);
+            else if (number is not null) parts.Add(Deva(number));
+            else parts.Add(part.Trim());
         }
-        return string.Join(" · ", parts);
+        return string.Join(" ", parts);
     }
 
     public static string FormatDivisionCount(string bookId, string collection, int count, bool english = false)
