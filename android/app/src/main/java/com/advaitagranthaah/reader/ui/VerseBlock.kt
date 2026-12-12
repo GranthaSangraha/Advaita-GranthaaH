@@ -401,7 +401,7 @@ internal fun VerseBlock(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = highlightQueryText(foundSnippet, highlightQuery),
-                    style = scriptureTeekaStyle(fontSize - 2f, lineSpacing),
+                    style = scriptureTeekaStyle(fontSize - 2f, lineSpacing, scriptureFamily),
                     color = textColor,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
