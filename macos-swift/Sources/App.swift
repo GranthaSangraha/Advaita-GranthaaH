@@ -192,8 +192,15 @@ final class AppModel: ObservableObject {
             }
         }
 
-        let targetChap = chapter ?? chapters.first?.number ?? 1
-        loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
+        // The verse is what the library's card names: without it the reader
+        // would open the grantha at its first verse, whatever the bar said.
+        var targetChap = chapter ?? chapters.first?.number ?? 1
+        var targetEntry = entryIndex
+        if let entryId, let at = flat.firstIndex(where: { $0.entry.entryId == entryId }) {
+            targetChap = flat[at].chapterNumber
+            targetEntry = flat[at].entry.entryIndex
+        }
+        loadReadingPosition(chapter: targetChap, entryIndex: targetEntry, scroll: true)
         // After the verse is on the page: the reader now opens the piece the
         // match is in, and lands on the word.
         hitScrollToken += 1
