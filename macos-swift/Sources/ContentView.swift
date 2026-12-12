@@ -7,11 +7,13 @@ private let githubURL = URL(string: "https://github.com/GranthaSangraha/Advaita-
 private let collectionIDs: [String] = ["prasthana", "prakarana", "stotra", "shishya"]
 
 /// Coordinate space of the reader's scrolling viewport (origin = top-left of
-/// the visible area, so a card frame's minY turns negative as the user scrolls).
+/// the visible area, so a row's frame turns negative as the user scrolls).
 private let readerScrollSpace = "readerScrollViewport"
 
-/// Reports each rendered `EntryCardView`'s frame in the reader viewport so the
-/// reader can follow the scroll position (and the sidebar can follow it too).
+/// Reports each rendered row's frame in the reader viewport, so the reader can
+/// follow the scroll position and the sidebar can follow it too. The page's
+/// scroll position itself cannot report: a position set on the scroll view
+/// places the page, but a scroll of the page is never reported back.
 private struct ReaderEntryFramesKey: PreferenceKey {
     static var defaultValue: [Int: CGRect] = [:]
     static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
@@ -626,11 +628,7 @@ struct BookCard: View {
 /// project avoids `@State` for the same reason); plain vars are enough since
 /// the view never needs to redraw from these values.
 private final class ReaderScrollTracker: ObservableObject {
-    var lastTopFlatIndex: Int = -1
-    /// Ignore frame reports for a short moment after a programmatic scroll
-    /// (book open, resume, sidebar jump) so it can't be mistaken for the user
-    /// scrolling.
-    var suppressFrames = false
+    var lastTopRow: Int = -1
 }
 
 struct ReaderView: View {
@@ -660,78 +658,70 @@ struct ReaderView: View {
         )
     }
 
-    /// Ignore the frames produced by a programmatic scroll for a short moment,
-    /// so a jump is never reported as the user scrolling.
-    private func suppressScrollFollowing() {
-        tracker.lastTopFlatIndex = -1
-        tracker.suppressFrames = true
-        // Long enough to cover every step of the jump: a report from the top
-        // of the page while it is still on its way would otherwise be taken
-        // for the place the reader stopped, and the card would forget it.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-            tracker.suppressFrames = false
-        }
+    /// The row the page's list opens at, and nothing more. The scroll view is
+    /// never allowed to write it back: a position reported by the page would
+    /// cancel the row a jump was asked to show, and the page is followed by
+    /// its rows' frames instead.
+    private var openPosition: Binding<Int?> {
+        Binding(get: { model.openRow }, set: { _ in })
     }
 
-    /// Open the page at the place its grantha was left at.
-    ///
-    /// The place is set on the page's own scroll position — twice, with a nil
-    /// in between, because a position set to the value it already holds need
-    /// not move anything. It is set again a moment later, after the lazy list
-    /// has laid its verses out, since that is when the first one is undone.
-    private func jumpToScrollPosition(_ proxy: ScrollViewProxy) {
-        guard let target = model.scrollTargetIndex ?? model.lastScrollRequest else {
-            return
-        }
-        suppressScrollFollowing()
-        for delay in [0.0, 0.25, 0.7] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                proxy.scrollTo(target, anchor: .top)
-            }
-        }
-        // The place is written back after the jump: the frame at the top was
-        // reported before it, and that report is what would otherwise stand.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            model.recordPlace(target)
-        }
-    }
-
-    /// Bring the piece a search hit was found in to the middle of the page, so
-    /// the marked word is on the screen the moment the verse opens.
-    ///
-    /// The verses are drawn in a lazy list and the pieces inside a verse are
-    /// only built once that verse is on the page, so the anchor does not exist
-    /// yet at the instant a hit is opened. The jump is therefore asked for a
-    /// few times, a moment apart: the attempts that find no anchor move
-    /// nothing, and the one that finds it lands. Asking for the same anchor
-    /// again afterwards moves nothing either, so the page stays where it is.
-    private func scrollToMatch(_ proxy: ScrollViewProxy) {
-        for delay in [0.05, 0.25, 0.6] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard let id = model.hitChunkId else { return }
-                suppressScrollFollowing()
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: model.hitChunkFraction))
-                }
-            }
-        }
-    }
-
-    /// Analyse the frames reported by the visible entry cards: highlight the row
-    /// at the top edge of the viewport and let the sidebar follow it. There is no
-    /// edge / threshold auto-advance — the next chapter simply follows below.
+    /// Analyse the frames reported by the visible rows: the row at the top edge
+    /// of the viewport names the verse being read, so the sidebar follows it
+    /// and the place is written. It never schedules a scroll of its own, so
+    /// the page is only ever moved by the position it opens or jumps at.
     private func handleEntryFrames(_ frames: [Int: CGRect]) {
-        guard !tracker.suppressFrames, !frames.isEmpty else { return }
+        guard !frames.isEmpty else { return }
         let ordered = frames.sorted { $0.value.minY < $1.value.minY }
         guard let first = ordered.first else { return }
-
-        // Highlight the row at the top edge of the viewport (throttled to
-        // changes only, and never re-entrantly from within the same frame).
         let top = ordered.first(where: { $0.value.maxY > 1 }) ?? first
-        if top.key != tracker.lastTopFlatIndex {
-            tracker.lastTopFlatIndex = top.key
-            DispatchQueue.main.async { model.noteVisibleFlatIndex(top.key) }
+        if top.key != tracker.lastTopRow {
+            tracker.lastTopRow = top.key
+            DispatchQueue.main.async { model.noteTopRow(top.key) }
         }
+    }
+
+    /// One row of the reader: a piece of a verse's card — its mūla, a piece
+    /// of its bhāṣya or ṭīkā, or a piece of each side by side.
+    ///
+    /// The verse's card is drawn as its pieces are: the chapter's header
+    /// above the chapter's first row, the card's own header and rounded top
+    /// on the verse's first row, the body between, and the rounded bottom on
+    /// the verse's last row. That is the one cost of the page opening at its
+    /// place instead of jumping there.
+    @ViewBuilder
+    private func verseRow(rowIndex: Int, book: BookSummary) -> some View {
+        let row = model.flatRows[rowIndex]
+        let firstOfChapter = row.piece == 0
+            && (rowIndex == 0 || model.flatRows[rowIndex - 1].chapterNumber != row.chapterNumber)
+        VStack(alignment: .leading, spacing: 0) {
+            if firstOfChapter {
+                chapterHeaderRow(book: book, chapterNumber: row.chapterNumber)
+                    .padding(.bottom, 16)
+            }
+            EntryRowView(
+                row: row,
+                book: book,
+                pal: pal,
+                lang: lang,
+                isActive: row.chapterNumber == model.activeChapterNum
+                    && row.entry.entryIndex == model.activeEntryIndex,
+                isBookmarked: bookmarkedKeys.contains("\(row.chapterNumber)-\(row.entry.entryIndex)"),
+                fontSize: model.prefs.fontSize,
+                lineSpacing: model.prefs.lineSpacing
+            )
+            // The row's own card is what the follow reads — not the gap
+            // below it, nor a chapter's header above it.
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: ReaderEntryFramesKey.self,
+                        value: [rowIndex: geo.frame(in: .named(readerScrollSpace))]
+                    )
+                }
+            )
+        }
+        .padding(.bottom, row.piece == row.pieces - 1 ? 16 : 0)
     }
 
     var body: some View {
@@ -892,8 +882,8 @@ struct ReaderView: View {
                                 ForEach(visibleToc) { item in
                                     let active = item.entryIndex == model.activeEntryIndex
                                     Button {
-                                        if let fi = model.flatIndexOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
-                                            model.selectFlatEntry(fi)
+                                        if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
+                                            model.selectRow(row)
                                         }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 2) {
@@ -1004,83 +994,31 @@ struct ReaderView: View {
                         .overlay(Rectangle().frame(height: 1).foregroundColor(pal.border), alignment: .bottom)
                     }
 
+                    // The rows are the grantha's pieces. A grantha opened over
+                    // another is a new page's list, which starts at its row —
+                    // a position, not a jump — while a jump within the page is
+                    // the reader's, which estimates the rows behind the page
+                    // instead of measuring them.
                     ScrollViewReader { proxy in
-                        let currentBookmarks = bookmarkedKeys
                         ScrollView {
-                            LazyVStack(spacing: 16) {
-                                ForEach(Array(model.flatEntries.enumerated()), id: \.offset) { flatIndex, row in
-                                    let entry = row.entry
-                                    Group {
-                                        // Chapter header, only at the first row of a chapter.
-                                        if flatIndex == 0 || model.flatEntries[flatIndex - 1].chapterNumber != row.chapterNumber {
-                                            chapterHeaderRow(book: book, chapterNumber: row.chapterNumber)
-                                        }
-
-                                        EntryCardView(
-                                            entry: entry,
-                                            book: book,
-                                            pal: pal,
-                                            lang: lang,
-                                            isActive: row.chapterNumber == model.activeChapterNum && entry.entryIndex == model.activeEntryIndex,
-                                            isBookmarked: currentBookmarks.contains("\(row.chapterNumber)-\(entry.entryIndex)"),
-                                            showMoola: model.showMoola,
-                                            showBhashya: model.showBhashya,
-                                            showTeeka: model.showTeeka,
-                                            sideBySide: model.sideBySide,
-                                            activeTeekaId: model.activeTeekaId,
-                                            fontSize: model.prefs.fontSize,
-                                            lineSpacing: model.prefs.lineSpacing,
-                                            hasPrevAdh: model.hasPrevAdhikarana(flatIndex: flatIndex),
-                                            hasNextAdh: model.hasNextAdhikarana(flatIndex: flatIndex),
-                                            hasPrevEntry: model.hasPrevEntry(flatIndex: flatIndex),
-                                            hasNextEntry: model.hasNextEntry(flatIndex: flatIndex),
-                                            onPrevAdh: { model.jumpToPrevAdhikarana(flatIndex: flatIndex) },
-                                            onNextAdh: { model.jumpToNextAdhikarana(flatIndex: flatIndex) },
-                                            onPrevEntry: { model.jumpToPrevEntry(flatIndex: flatIndex) },
-                                            onNextEntry: { model.jumpToNextEntry(flatIndex: flatIndex) },
-                                            onCopy: { model.copyWithCitation(entry) },
-                                            onToggleBookmark: { model.toggleBookmark(for: entry, chapterNumber: row.chapterNumber) }
-                                        )
-                                        .background(
-                                            GeometryReader { geo in
-                                                Color.clear.preference(
-                                                    key: ReaderEntryFramesKey.self,
-                                                    value: [flatIndex: geo.frame(in: .named(readerScrollSpace))]
-                                                )
-                                            }
-                                        )
-                                    }
-                                    .id(flatIndex)
+                            LazyVStack(spacing: 0) {
+                                ForEach(0..<model.flatRows.count, id: \.self) { rowIndex in
+                                    verseRow(rowIndex: rowIndex, book: book)
+                                        .id(rowIndex)
                                 }
                             }
                             .padding(20)
-                            .frame(maxWidth: .infinity)
+                            .scrollTargetLayout()
                         }
+                        .id(book.id)
                         .coordinateSpace(name: readerScrollSpace)
+                        .scrollPosition(id: openPosition, anchor: .top)
+                        .onChange(of: model.jumpToken) { _ in
+                            guard let row = model.jumpRow else { return }
+                            proxy.scrollTo(row, anchor: .top)
+                        }
                         .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
                             handleEntryFrames(frames)
-                        }
-                        .onChange(of: model.hitScrollToken) { _ in
-                            scrollToMatch(proxy)
-                        }
-                        .onChange(of: model.scrollRequestToken) { _ in
-                            // The count changes with every jump, so opening
-                            // the verse the page already shows moves it again.
-                            jumpToScrollPosition(proxy)
-                        }
-                        .onChange(of: model.flatEntries) { _ in
-                            // A new book replaced the content: open at its
-                            // saved place without reporting it as a scroll.
-                            jumpToScrollPosition(proxy)
-                        }
-                        .onAppear {
-                            jumpToScrollPosition(proxy)
-                            // A hit opened from the library search is opened
-                            // before this page exists, so the change that says
-                            // "jump" has already gone by: the jump is made
-                            // here as well. It moves nothing when no hit was
-                            // opened.
-                            scrollToMatch(proxy)
                         }
                     }
 
@@ -1162,188 +1100,235 @@ struct ReaderView: View {
     }
 }
 
-struct EntryCardView: View {
+struct EntryRowView: View {
     @EnvironmentObject var model: AppModel
-    let entry: EntryRecord
+    let row: FlatRow
     let book: BookSummary
     let pal: AppPalette
     let lang: UILanguage
     let isActive: Bool
     let isBookmarked: Bool
-    let showMoola: Bool
-    let showBhashya: Bool
-    let showTeeka: Bool
-    let sideBySide: Bool
-    let activeTeekaId: String
     let fontSize: CGFloat
     let lineSpacing: CGFloat
-    let hasPrevAdh: Bool
-    let hasNextAdh: Bool
-    let hasPrevEntry: Bool
-    let hasNextEntry: Bool
-    let onPrevAdh: () -> Void
-    let onNextAdh: () -> Void
-    let onPrevEntry: () -> Void
-    let onNextEntry: () -> Void
-    let onCopy: () -> Void
-    let onToggleBookmark: () -> Void
 
-    var teekaText: String {
-        entry.teekas[activeTeekaId] ?? entry.teeka
-    }
+    /// The verse's card opens on its first row, and closes on its last.
+    var showsHeader: Bool { row.piece == 0 }
+    var isLastRow: Bool { row.piece == row.pieces - 1 }
 
     var teekaName: String {
-        book.teekaOptions.first(where: { $0.id == activeTeekaId })?.nameSa ?? t("टीका", "Teeka")
+        book.teekaOptions.first(where: { $0.id == model.activeTeekaId })?.nameSa ?? t("टीका", "Teeka")
     }
 
     var body: some View {
-        let showBh = showBhashya && !entry.bhashya.isEmpty
-        let showTk = showTeeka && !teekaText.isEmpty
+        VStack(alignment: .leading, spacing: 0) {
+            if showsHeader { header }
 
-        VStack(alignment: .leading, spacing: 12) {
-            // Card Header
-            HStack(spacing: 6) {
-                if !entry.adhikarana.isEmpty {
-                    HStack(spacing: 4) {
-                        Text(entry.adhikarana)
-                            .font(devaFont(12, weight: .bold))
-                            .foregroundColor(pal.accent)
-                        if hasPrevAdh {
-                            Button(action: onPrevAdh) {
-                                Text("↑")
-                                    .font(devaFont(12, weight: .bold))
-                                    .foregroundColor(pal.accent)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if hasNextAdh {
-                            Button(action: onNextAdh) {
-                                Text("↓")
-                                    .font(devaFont(12, weight: .bold))
-                                    .foregroundColor(pal.accent)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(pal.accentSoft)
-                    .cornerRadius(6)
-                }
-                HStack(spacing: 4) {
-                    Text(entry.heading.isEmpty ? entry.entryId : entry.heading)
-                        .font(devaFont(13, weight: .bold))
-                        .foregroundColor(pal.accent)
-                    if hasPrevEntry {
-                        Button(action: onPrevEntry) {
-                            Text("↑")
-                                .font(devaFont(12, weight: .bold))
-                                .foregroundColor(pal.accent)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(pal.accentSoft)
-                                .cornerRadius(4)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if hasNextEntry {
-                        Button(action: onNextEntry) {
-                            Text("↓")
-                                .font(devaFont(12, weight: .bold))
-                                .foregroundColor(pal.accent)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(pal.accentSoft)
-                                .cornerRadius(4)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Spacer()
-                Button(action: onCopy) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 10.5, weight: .semibold))
-                        Text(t("प्रतिलिपिः", "Copy"))
-                            .font(uiFont(12, weight: .semibold))
-                    }
-                }
-                .buttonStyle(PillButtonStyle(active: false, pal: pal))
-                .help(t("उद्धरणसहितं प्रतिलिपिं करोतु", "Copy with citation"))
-
-                Button(action: onToggleBookmark) {
-                    Text(isBookmarked ? "★" : "☆").font(devaFont(14, weight: .bold))
-                }
-                .buttonStyle(PillButtonStyle(active: isBookmarked, pal: pal))
-            }
-
-            if showMoola && !entry.moola.isEmpty {
-                marked(entry.moola, query: model.searchQuery, pal: pal)
-                    .font(devaFont(fontSize * 1.15, weight: .semibold))
-                    .lineSpacing(lineSpacing)
-                    .textSelection(.enabled)
-                    .padding(.bottom, 10)
-                Divider().background(pal.border)
-            }
-
-            if sideBySide && showBh && showTk {
+            if !row.cells.isEmpty {
                 HStack(alignment: .top, spacing: 14) {
-                    bhashyaBox
-                    teekaBox
+                    ForEach(Array(row.cells.enumerated()), id: \.offset) { _, cell in
+                        cellView(cell)
+                    }
                 }
-            } else {
-                if showBh { bhashyaBox }
-                if showTk { teekaBox }
+                .padding(.top, showsHeader || row.cells.contains { $0.piece == 0 } ? 12 : 0)
             }
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.top, showsHeader ? 20 : 0)
+        .padding(.bottom, isLastRow ? 20 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(pal.card)
-        .cornerRadius(16)
+        .background(pal.card, in: cardShape)
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
+            CardEdgeBorder(radius: 16, first: showsHeader, last: isLastRow)
                 .stroke(isActive ? pal.accent : pal.border, lineWidth: isActive ? 2 : 1)
         )
     }
 
-    var bhashyaBox: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("॥ \(book.proseLabelSa) ॥")
-                .font(devaFont(13, weight: .bold))
-                .foregroundColor(pal.accent)
-            ChunkedDevaText(
-                text: entry.bhashya,
-                entryId: entry.entryId,
-                fontSize: fontSize,
-                lineSpacing: lineSpacing,
-                pal: pal
-            )
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(pal.bhashyaBg)
-        .cornerRadius(12)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(pal.accent.opacity(0.6), lineWidth: 1))
+    /// The card's corners: rounded on the verse's first and last rows, square
+    /// on the rows between, with no gap between them, so the pieces draw one
+    /// card.
+    private var cardShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: showsHeader ? 16 : 0,
+            bottomLeadingRadius: isLastRow ? 16 : 0,
+            bottomTrailingRadius: isLastRow ? 16 : 0,
+            topTrailingRadius: showsHeader ? 16 : 0,
+            style: .continuous
+        )
     }
 
-    var teekaBox: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("॥ \(teekaName) ॥")
-                .font(devaFont(13, weight: .bold))
-                .foregroundColor(pal.accent)
-            ChunkedDevaText(
-                text: teekaText,
-                entryId: entry.entryId,
-                fontSize: fontSize,
-                lineSpacing: lineSpacing,
-                pal: pal
-            )
+    private var header: some View {
+        HStack(spacing: 6) {
+            if !row.entry.adhikarana.isEmpty {
+                HStack(spacing: 4) {
+                    Text(row.entry.adhikarana)
+                        .font(devaFont(12, weight: .bold))
+                        .foregroundColor(pal.accent)
+                    if model.hasPrevAdhikarana(verse: row.verseIndex) {
+                        Button { model.jumpToPrevAdhikarana(verse: row.verseIndex) } label: {
+                            Text("↑")
+                                .font(devaFont(12, weight: .bold))
+                                .foregroundColor(pal.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if model.hasNextAdhikarana(verse: row.verseIndex) {
+                        Button { model.jumpToNextAdhikarana(verse: row.verseIndex) } label: {
+                            Text("↓")
+                                .font(devaFont(12, weight: .bold))
+                                .foregroundColor(pal.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(pal.accentSoft)
+                .cornerRadius(6)
+            }
+            HStack(spacing: 4) {
+                Text(row.entry.heading.isEmpty ? row.entry.entryId : row.entry.heading)
+                    .font(devaFont(13, weight: .bold))
+                    .foregroundColor(pal.accent)
+                if model.hasPrevEntry(verse: row.verseIndex) {
+                    Button { model.jumpToPrevEntry(verse: row.verseIndex) } label: {
+                        Text("↑")
+                            .font(devaFont(12, weight: .bold))
+                            .foregroundColor(pal.accent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(pal.accentSoft)
+                            .cornerRadius(4)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if model.hasNextEntry(verse: row.verseIndex) {
+                    Button { model.jumpToNextEntry(verse: row.verseIndex) } label: {
+                        Text("↓")
+                            .font(devaFont(12, weight: .bold))
+                            .foregroundColor(pal.accent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(pal.accentSoft)
+                            .cornerRadius(4)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer()
+            Button { model.copyWithCitation(row.entry) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(t("प्रतिलिपिः", "Copy"))
+                        .font(uiFont(12, weight: .semibold))
+                }
+            }
+            .buttonStyle(PillButtonStyle(active: false, pal: pal))
+            .help(t("उद्धरणसहितं प्रतिलिपिं करोतु", "Copy with citation"))
+
+            Button { model.toggleBookmark(for: row.entry, chapterNumber: row.chapterNumber) } label: {
+                Text(isBookmarked ? "★" : "☆").font(devaFont(14, weight: .bold))
+            }
+            .buttonStyle(PillButtonStyle(active: isBookmarked, pal: pal))
         }
-        .padding(14)
+    }
+
+    @ViewBuilder
+    private func cellView(_ cell: RowCell) -> some View {
+        if cell.layer == .moola {
+            // The verse's own words stand in the card itself, not in a box,
+            // and its last piece closes them with the card's rule.
+            VStack(alignment: .leading, spacing: 10) {
+                marked(cell.text, query: model.searchQuery, pal: pal)
+                    .font(devaFont(fontSize * 1.15, weight: .semibold))
+                    .lineSpacing(lineSpacing)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // A paragraph of the verse keeps its blank line.
+                    .padding(.top, cell.newParagraph ? fontSize * 1.15 : 0)
+                if cell.piece == cell.pieces - 1 {
+                    Divider().background(pal.border)
+                }
+            }
+        } else {
+            boxCell(cell)
+        }
+    }
+
+    /// A piece of a bhāṣya or a ṭīkā in its own box: the label and the top of
+    /// the box on the text's first piece, the bottom on its last, and the
+    /// sides on each — so the pieces draw one box.
+    private func boxCell(_ cell: RowCell) -> some View {
+        let bhashya = cell.layer == .bhashya
+        return VStack(alignment: .leading, spacing: 6) {
+            if cell.piece == 0 {
+                Text("॥ \(bhashya ? book.proseLabelSa : teekaName) ॥")
+                    .font(devaFont(13, weight: .bold))
+                    .foregroundColor(pal.accent)
+            }
+            marked(cell.text, query: model.searchQuery, pal: pal)
+                .font(devaFont(fontSize))
+                .lineSpacing(lineSpacing)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, cell.piece == 0 ? 14 : lineSpacing + 6)
+        .padding(.bottom, cell.piece == cell.pieces - 1 ? 14 : 0)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(pal.bg)
-        .cornerRadius(12)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(pal.border, lineWidth: 1))
+        .background(bhashya ? pal.bhashyaBg : pal.bg, in: boxShape(cell))
+        .overlay(
+            CardEdgeBorder(radius: 12, first: cell.piece == 0, last: cell.piece == cell.pieces - 1)
+                .stroke(bhashya ? pal.accent.opacity(0.6) : pal.border, lineWidth: 1)
+        )
+    }
+
+    private func boxShape(_ cell: RowCell) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: cell.piece == 0 ? 12 : 0,
+            bottomLeadingRadius: cell.piece == cell.pieces - 1 ? 12 : 0,
+            bottomTrailingRadius: cell.piece == cell.pieces - 1 ? 12 : 0,
+            topTrailingRadius: cell.piece == 0 ? 12 : 0,
+            style: .continuous
+        )
+    }
+}
+
+/// The outline of a card drawn across its rows: the top edge and its corners
+/// on the first row, the bottom edge and its corners on the last, and the two
+/// sides on every row — so the pieces between them carry no line of their own.
+struct CardEdgeBorder: Shape {
+    let radius: CGFloat
+    let first: Bool
+    let last: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let inset: CGFloat = 0.75
+        let left = rect.minX + inset
+        let right = rect.maxX - inset
+        let top = rect.minY + (first ? inset : 0)
+        let bottom = rect.maxY - (last ? inset : 0)
+        let r = min(radius, rect.height / 2)
+
+        // The two sides, from below the top corner to above the bottom one.
+        path.move(to: CGPoint(x: left, y: top + (first ? r : 0)))
+        path.addLine(to: CGPoint(x: left, y: bottom - (last ? r : 0)))
+        path.move(to: CGPoint(x: right, y: top + (first ? r : 0)))
+        path.addLine(to: CGPoint(x: right, y: bottom - (last ? r : 0)))
+        if first {
+            path.move(to: CGPoint(x: left, y: top + r))
+            path.addQuadCurve(to: CGPoint(x: left + r, y: top), control: CGPoint(x: left, y: top))
+            path.addLine(to: CGPoint(x: right - r, y: top))
+            path.addQuadCurve(to: CGPoint(x: right, y: top + r), control: CGPoint(x: right, y: top))
+        }
+        if last {
+            path.move(to: CGPoint(x: left, y: bottom - r))
+            path.addQuadCurve(to: CGPoint(x: left + r, y: bottom), control: CGPoint(x: left, y: bottom))
+            path.addLine(to: CGPoint(x: right - r, y: bottom))
+            path.addQuadCurve(to: CGPoint(x: right, y: bottom - r), control: CGPoint(x: right, y: bottom))
+        }
+        return path
     }
 }
 
@@ -1379,43 +1364,6 @@ func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
         plain(ns.substring(from: cursor))
     }
     return Text(out)
-}
-
-struct ChunkedDevaText: View {
-    @EnvironmentObject var model: AppModel
-    let text: String
-    let entryId: String
-    let fontSize: CGFloat
-    let lineSpacing: CGFloat
-    let pal: AppPalette
-
-    /// The pieces this text is drawn in, cut by `DevaChunks` so the piece a
-    /// search hit is opened on is the same one the search found it in.
-    private var chunks: [(paragraph: Int, text: String)] { DevaChunks.split(text) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: lineSpacing + 6) {
-            ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
-                marked(chunk.text, query: model.searchQuery, pal: pal)
-                    .font(devaFont(fontSize))
-                    .lineSpacing(lineSpacing)
-                    .textSelection(.enabled)
-                    .id("hit-\(entryId)-\(index)")
-                    // The verse that was opened reports the piece its match is
-                    // in, and the page scrolls to it.
-                    .onAppear {
-                        guard model.openHitEntryId == entryId else { return }
-                        guard model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
-                        guard !DevaSearch.ranges(in: chunk.text, query: model.searchQuery).isEmpty else { return }
-                        // The model names the piece when the hit is opened; this
-                        // is only the fallback for when it could not.
-                        guard model.hitChunkId == nil else { return }
-                        model.hitChunkId = "hit-\(entryId)-\(index)"
-                        model.hitScrollToken += 1
-                    }
-            }
-        }
-    }
 }
 
 struct AaPopover: View {
@@ -1607,7 +1555,6 @@ struct SearchSheetView: View {
                                 layer: hit.layerEn,
                                 matchIndex: hit.matchIndex
                             )
-                            model.openHitSnippet = hit.snippetText
                             onClose()
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
