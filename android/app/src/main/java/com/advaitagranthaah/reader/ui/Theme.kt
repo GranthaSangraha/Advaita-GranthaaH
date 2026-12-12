@@ -11,8 +11,9 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.font.FontWeight
+import com.advaitagranthaah.reader.R
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -20,13 +21,29 @@ import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.model.ReadingTheme
 
 /**
- * Everything is set in the device's own Devanagari, as the stable build is.
- * The bundled Noto faces drew the visarga and the headline in a way readers of
- * the script objected to, and their phones already carry a face they prefer,
- * so there is nothing to bundle.
+ * The scripture's two faces: the bundled Noto Serif Devanagari, and the device's
+ * own Devanagari.
+ *
+ * The serif is the page's face by default — it is drawn for Sanskrit, with the
+ * weights the reader needs (Regular 400, Medium 500, SemiBold 600 for the mūla,
+ * Bold 700) — and the reader who prefers the phone's own face switches to it in
+ * one tap. The chrome and the labels stay in the device's face either way, so
+ * only the scripture changes.
  */
+val GranthaSerifFamily: FontFamily = FontFamily(
+    Font(R.font.noto_serif_devanagari_regular, FontWeight.Normal),
+    Font(R.font.noto_serif_devanagari_medium, FontWeight.Medium),
+    Font(R.font.noto_serif_devanagari_semibold, FontWeight.SemiBold),
+    Font(R.font.noto_serif_devanagari_bold, FontWeight.Bold)
+)
+val DeviceSerifFamily: FontFamily = FontFamily.Default
+
+/** The reading face the reader chose: the bundled serif, or the device's own. */
+fun scriptureFamily(granthaSerif: Boolean): FontFamily =
+    if (granthaSerif) GranthaSerifFamily else DeviceSerifFamily
+
 val UiFontFamily: FontFamily = FontFamily.Default
-val ScriptureFontFamily: FontFamily = FontFamily.Default
+val ScriptureFontFamily: FontFamily = GranthaSerifFamily
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
 private val DevanagariLineHeightStyle = LineHeightStyle(

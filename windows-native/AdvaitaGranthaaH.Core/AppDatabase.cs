@@ -83,14 +83,23 @@ public sealed class AppDatabase : IDisposable
                     chapter_number INTEGER NOT NULL,
                     entry_index INTEGER NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS prefs (
+                CREATE TABLE IF NOT EXISTS book_progress (
+                book_id TEXT PRIMARY KEY,
+                chapter_number INTEGER NOT NULL DEFAULT 1,
+                percent INTEGER NOT NULL DEFAULT 0,
+                heading TEXT NOT NULL DEFAULT '',
+                entry_id TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS prefs (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     theme_mode TEXT NOT NULL DEFAULT 'system',
                     sepia_warmth REAL NOT NULL DEFAULT 0.5,
                     font_size REAL NOT NULL DEFAULT 19.0,
                     line_spacing REAL NOT NULL DEFAULT 6.0,
                     tour_completed INTEGER NOT NULL DEFAULT 0,
-                    ui_language TEXT NOT NULL DEFAULT 'sa'
+                    ui_language TEXT NOT NULL DEFAULT 'sa',
+                    grantha_font INTEGER NOT NULL DEFAULT 1
                 );
                 INSERT OR IGNORE INTO prefs(id) VALUES (1);
                 """;
@@ -137,6 +146,9 @@ public sealed class AppDatabase : IDisposable
         EnsureColumn("prefs", "line_spacing", "REAL NOT NULL DEFAULT 6.0");
         EnsureColumn("prefs", "tour_completed", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("prefs", "ui_language", "TEXT NOT NULL DEFAULT 'sa'");
+        EnsureColumn("prefs", "grantha_font", "INTEGER NOT NULL DEFAULT 1");
+        EnsureColumn("book_progress", "heading", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn("book_progress", "entry_id", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("bookmarks", "collection", "TEXT NOT NULL DEFAULT ''");
     }
 
@@ -171,7 +183,7 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return prefs;
 
         using var cmd = _userDb.CreateCommand();
-        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language FROM prefs WHERE id = 1";
+        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font FROM prefs WHERE id = 1";
         using var reader = cmd.ExecuteReader();
         if (reader.Read())
         {
@@ -181,8 +193,54 @@ public sealed class AppDatabase : IDisposable
             prefs.LineSpacing = reader.IsDBNull(3) ? 6.0 : reader.GetDouble(3);
             prefs.TourCompleted = !reader.IsDBNull(4) && reader.GetInt32(4) != 0;
             prefs.UiLanguage = !reader.IsDBNull(5) && reader.GetString(5) == "en" ? "en" : "sa";
+            prefs.GranthaFont = reader.IsDBNull(6) || reader.GetInt32(6) != 0;
         }
         return prefs;
+    }
+
+    /// <summary>How far every book has been read: the chapter it was left at
+    /// and its whole percentage. A book with no row was never opened.</summary>
+    public Dictionary<string, BookProgress> GetBookProgress()
+    {
+        var map = new Dictionary<string, BookProgress>();
+        if (_userDb is null) return map;
+        using var cmd = _userDb.CreateCommand();
+        cmd.CommandText = "SELECT book_id, chapter_number, percent, heading, entry_id FROM book_progress";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(0)) continue;
+            map[reader.GetString(0)] = new BookProgress
+            {
+                Chapter = reader.IsDBNull(1) ? 1 : reader.GetInt32(1),
+                Percent = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+                Heading = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                EntryId = reader.IsDBNull(4) ? "" : reader.GetString(4)
+            };
+        }
+        return map;
+    }
+
+    public void SaveBookProgress(string bookId, int chapter, int percent, string heading, string entryId)
+    {
+        if (_userDb is null) return;
+        using var cmd = _userDb.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO book_progress (book_id, chapter_number, percent, heading, entry_id, updated_at)
+            VALUES ($id, $chapter, $percent, $heading, $entry, CURRENT_TIMESTAMP)
+            ON CONFLICT(book_id) DO UPDATE SET
+                chapter_number = excluded.chapter_number,
+                percent = excluded.percent,
+                heading = excluded.heading,
+                entry_id = excluded.entry_id,
+                updated_at = CURRENT_TIMESTAMP
+            """;
+        cmd.Parameters.AddWithValue("$id", bookId);
+        cmd.Parameters.AddWithValue("$chapter", chapter);
+        cmd.Parameters.AddWithValue("$percent", Math.Clamp(percent, 0, 100));
+        cmd.Parameters.AddWithValue("$heading", heading ?? "");
+        cmd.Parameters.AddWithValue("$entry", entryId ?? "");
+        cmd.ExecuteNonQuery();
     }
 
     public void SavePrefs(UserPrefs p)
@@ -190,15 +248,16 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return;
         using var cmd = _userDb.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language)
-            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang)
+            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font)
+            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang, $grantha)
             ON CONFLICT(id) DO UPDATE SET
                 theme_mode = excluded.theme_mode,
                 sepia_warmth = excluded.sepia_warmth,
                 font_size = excluded.font_size,
                 line_spacing = excluded.line_spacing,
                 tour_completed = excluded.tour_completed,
-                ui_language = excluded.ui_language
+                ui_language = excluded.ui_language,
+                grantha_font = excluded.grantha_font
             """;
         cmd.Parameters.AddWithValue("$theme", p.ThemeMode);
         cmd.Parameters.AddWithValue("$warmth", p.SepiaWarmth);
@@ -206,6 +265,7 @@ public sealed class AppDatabase : IDisposable
         cmd.Parameters.AddWithValue("$line", p.LineSpacing);
         cmd.Parameters.AddWithValue("$tour", p.TourCompleted ? 1 : 0);
         cmd.Parameters.AddWithValue("$lang", p.UiLanguage == "en" ? "en" : "sa");
+        cmd.Parameters.AddWithValue("$grantha", p.GranthaFont ? 1 : 0);
         cmd.ExecuteNonQuery();
     }
 

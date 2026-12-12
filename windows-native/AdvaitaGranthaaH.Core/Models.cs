@@ -60,6 +60,17 @@ public sealed record BookmarkItem(
 
 public sealed record ReadingState(string BookId, int ChapterNumber, int EntryIndex);
 
+/// <summary>Where a book was left: its chapter, how far that is, and the
+/// verse's own label ("अध्यायः २ · मन्त्रः १४").</summary>
+public sealed class BookProgress
+{
+    public int Chapter { get; set; } = 1;
+    public int Percent { get; set; }
+    public string Heading { get; set; } = "";
+    /// <summary>The verse itself, so a grantha opens where reading stopped.</summary>
+    public string EntryId { get; set; } = "";
+}
+
 public sealed class UserPrefs
 {
     public string ThemeMode { get; set; } = "system"; // "system", "sepia", "light", "dark"
@@ -68,4 +79,7 @@ public sealed class UserPrefs
     public double LineSpacing { get; set; } = 6.0;
     public bool TourCompleted { get; set; }
     public string UiLanguage { get; set; } = "sa"; // "sa" | "en"
+    /// <summary>The page is set in the bundled Noto Serif Devanagari unless
+    /// this is off, in which case it is set in the device's own face.</summary>
+    public bool GranthaFont { get; set; } = true
 }

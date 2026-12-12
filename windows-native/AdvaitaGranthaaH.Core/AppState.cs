@@ -15,6 +15,14 @@ public sealed class AppState : INotifyPropertyChanged
     public IReadOnlyList<BookSummary> Catalog { get; private set; }
     public IReadOnlyList<BookmarkItem> Bookmarks { get; private set; }
     public ReadingState? ReadingState { get; private set; }
+
+    /// <summary>When the grantha was opened. A frame that reports the top of
+    /// the page arrives in the first moments after it, before the scroll has
+    /// landed, and it is not where reading is.</summary>
+    private DateTime _openedAt = DateTime.MinValue;
+
+    /// <summary>How far every book has been read, for the bars in the library.</summary>
+    public Dictionary<string, BookProgress> BookProgress { get; private set; } = new();
     public UserPrefs Prefs { get; }
 
     private string _activeCollection = "prasthana";
@@ -151,6 +159,7 @@ public sealed class AppState : INotifyPropertyChanged
         Catalog = db.GetCatalog();
         Bookmarks = db.GetBookmarks();
         ReadingState = db.GetReadingState();
+        BookProgress = db.GetBookProgress();
         _tourStep = Prefs.TourCompleted ? null : 0;
     }
 
@@ -189,12 +198,27 @@ public sealed class AppState : INotifyPropertyChanged
         return Toc.Where(t => t.SubSection == ActivePada || string.IsNullOrEmpty(t.SubSection)).ToList();
     }
 
+    /// <summary>Opens a grantha at the verse it was left at, which is what a
+    /// library card with a recorded place does.</summary>
+    public void OpenBookAtEntry(string bookId, string? entryId, int? chapter = null)
+    {
+        OpenBook(bookId, chapter);
+        if (string.IsNullOrEmpty(entryId)) return;
+        for (int i = 0; i < FlatEntries.Count; i++)
+        {
+            if (FlatEntries[i].Entry.EntryId != entryId) continue;
+            SelectFlatEntry(i);
+            return;
+        }
+    }
+
     public void OpenBook(string bookId, int? chapter = null, int entryIndex = 0)
     {
         var book = Catalog.FirstOrDefault(b => b.Id == bookId);
         if (book is null) return;
 
         ActiveBook = book;
+        _openedAt = DateTime.UtcNow;
         ShowBookmarks = false;
         Chapters = Db.GetChapters(bookId);
         ActiveTeekaId = book.TeekaOptions.FirstOrDefault()?.Id ?? "";
@@ -299,13 +323,14 @@ public sealed class AppState : INotifyPropertyChanged
     public void SelectFlatEntry(int flatIndex)
     {
         if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
-        ApplyFlatRow(FlatEntries[flatIndex]);
+        ApplyFlatRow(flatIndex);
         ScrollToEntryRequested?.Invoke(flatIndex);
     }
 
-    private void ApplyFlatRow(FlatEntry row)
+    private void ApplyFlatRow(int flatIndex)
     {
-        if (ActiveBook is null) return;
+        if (ActiveBook is null || flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
+        var row = FlatEntries[flatIndex];
 
         if (ActiveChapterNum != row.ChapterNumber)
         {
@@ -322,6 +347,12 @@ public sealed class AppState : INotifyPropertyChanged
         Db.SaveReadingState(rs);
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
+        // How far the book has been read, from the verse's place among its rows.
+        // Where it stopped, in the grantha's own units and short enough for
+        // one line: १ अ. · १ ब्र. · २ मं.
+        var (chapterUnit, _) = SanskritFormat.DivisionTerms(ActiveBook.Id, ActiveBook.Collection);
+        var label = SanskritFormat.PositionLabel(row.ChapterNumber, chapterUnit, row.Entry.Heading);
+        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, label, row.Entry.EntryId);
     }
 
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>
@@ -353,6 +384,9 @@ public sealed class AppState : INotifyPropertyChanged
     {
         if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
         if (ActiveBook is null) return;
+        // Reports within the first moments of an open are from the top of a
+        // page that has not scrolled yet, so they are not where reading is.
+        if ((DateTime.UtcNow - _openedAt).TotalSeconds < 1.5) return;
 
         var row = FlatEntries[flatIndex];
         bool changed = false;

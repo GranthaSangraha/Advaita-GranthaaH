@@ -435,8 +435,25 @@ struct LibraryView: View {
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14)], spacing: 14) {
                                 ForEach(Array(filteredBooks.enumerated()), id: \.element.id) { idx, book in
-                                    BookCard(book: book, pal: pal, lang: lang, showAuthor: mixedAuthors, highlighted: model.tourStep == 3 && idx == 0) {
-                                        model.openBook(book.id)
+                                    BookCard(
+                                        book: book,
+                                        pal: pal,
+                                        lang: lang,
+                                        showAuthor: mixedAuthors,
+                                        highlighted: model.tourStep == 3 && idx == 0,
+                                        percent: model.bookProgress[book.id]?.percent,
+                                        heading: model.bookProgress[book.id]?.heading ?? "",
+                                        resumeChapter: model.bookProgress[book.id]?.chapter,
+                                        resumeEntryId: model.bookProgress[book.id]?.entryId
+                                    ) {
+                                        // A grantha with a place recorded opens
+                                        // there, not at its first verse.
+                                        let at = model.bookProgress[book.id]
+                                        model.openBook(
+                                            book.id,
+                                            chapter: at?.chapter,
+                                            entryId: at?.entryId
+                                        )
                                     }
                                 }
                             }
@@ -495,6 +512,13 @@ struct BookCard: View {
     let lang: UILanguage
     var showAuthor: Bool = false
     var highlighted: Bool = false
+    /// How far the book has been read, or nil when it has never been opened.
+    var percent: Int? = nil
+    /// Where reading stopped, in the text's own words.
+    var heading: String = ""
+    /// The verse it stopped at, so the card opens there.
+    var resumeChapter: Int? = nil
+    var resumeEntryId: String? = nil
     let action: () -> Void
 
     /// The author sometimes carries its commentary in parentheses
@@ -548,6 +572,33 @@ struct BookCard: View {
                         .font(devaFont(12.5))
                         .foregroundColor(pal.muted)
                         .lineLimit(2)
+                }
+                if !heading.isEmpty {
+                    // In the accent, as the bar is: it is where you stopped,
+                    // not another piece of the grantha's description.
+                    Text(heading)
+                        .font(devaFont(12.5))
+                        .foregroundColor(pal.accent)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                if let percent {
+                    // How far the book has been read, at its own foot.
+                    HStack(spacing: 8) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(pal.accent.opacity(0.18))
+                                Capsule()
+                                    .fill(pal.accent)
+                                    .frame(width: max(0, geo.size.width * CGFloat(percent) / 100))
+                            }
+                        }
+                        .frame(height: 3)
+                        Text("\(num(percent))%")
+                            .font(uiFont(11.5, weight: .bold))
+                            .foregroundColor(pal.accent)
+                    }
+                    .frame(height: 14)
                 }
                 if !book.teekaOptions.isEmpty {
                     Text(book.teekaOptions.map(\.nameSa).joined(separator: " • "))
@@ -614,8 +665,34 @@ struct ReaderView: View {
     private func suppressScrollFollowing() {
         tracker.lastTopFlatIndex = -1
         tracker.suppressFrames = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        // Long enough to cover every step of the jump: a report from the top
+        // of the page while it is still on its way would otherwise be taken
+        // for the place the reader stopped, and the card would forget it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             tracker.suppressFrames = false
+        }
+    }
+
+    /// Open the page at the place its grantha was left at.
+    ///
+    /// The place is set on the page's own scroll position — twice, with a nil
+    /// in between, because a position set to the value it already holds need
+    /// not move anything. It is set again a moment later, after the lazy list
+    /// has laid its verses out, since that is when the first one is undone.
+    private func jumpToScrollPosition(_ proxy: ScrollViewProxy) {
+        guard let target = model.scrollTargetIndex ?? model.lastScrollRequest else {
+            return
+        }
+        suppressScrollFollowing()
+        for delay in [0.0, 0.25, 0.7] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                proxy.scrollTo(target, anchor: .top)
+            }
+        }
+        // The place is written back after the jump: the frame at the top was
+        // reported before it, and that report is what would otherwise stand.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            model.recordPlace(target)
         }
     }
 
@@ -986,29 +1063,18 @@ struct ReaderView: View {
                         .onChange(of: model.hitScrollToken) { _ in
                             scrollToMatch(proxy)
                         }
-                        .onChange(of: model.scrollTargetIndex) { target in
-                            if let target, target >= 0, target < model.flatEntries.count {
-                                suppressScrollFollowing()
-                                proxy.scrollTo(target, anchor: .top)
-                            }
+                        .onChange(of: model.scrollRequestToken) { _ in
+                            // The count changes with every jump, so opening
+                            // the verse the page already shows moves it again.
+                            jumpToScrollPosition(proxy)
                         }
                         .onChange(of: model.flatEntries) { _ in
-                            // A new book replaced the content: jump to the saved
-                            // position without reporting it as a scroll.
-                            suppressScrollFollowing()
-                            if let target = model.scrollTargetIndex {
-                                DispatchQueue.main.async {
-                                    proxy.scrollTo(target, anchor: .top)
-                                }
-                            }
+                            // A new book replaced the content: open at its
+                            // saved place without reporting it as a scroll.
+                            jumpToScrollPosition(proxy)
                         }
                         .onAppear {
-                            if let target = model.scrollTargetIndex {
-                                suppressScrollFollowing()
-                                DispatchQueue.main.async {
-                                    proxy.scrollTo(target, anchor: .top)
-                                }
-                            }
+                            jumpToScrollPosition(proxy)
                             // A hit opened from the library search is opened
                             // before this page exists, so the change that says
                             // "jump" has already gone by: the jump is made
@@ -1384,6 +1450,26 @@ struct AaPopover: View {
                 themeBtn(t("रात्रिः", "Dark"), "dark")
             }
 
+            VStack(alignment: .leading, spacing: 5) {
+                Text(t("अक्षर-वंशः", "Typeface"))
+                    .font(uiFont(10.5, weight: .semibold))
+                    .foregroundColor(pal.muted)
+                HStack(spacing: 6) {
+                    // The page in the bundled serif, or in the device's own
+                    // Devanagari. The chrome keeps the device's face either
+                    // way, so only the scripture is set in the serif.
+                    faceBtn(t("ग्रन्थाक्षरम्", "Grantha serif"), on: model.prefs.granthaFont)
+                    faceBtn(t("यन्त्राक्षरम्", "Device face"), on: !model.prefs.granthaFont)
+                }
+                // A line in the chosen face, so the difference is seen as it is
+                // chosen rather than after closing the panel.
+                Text("ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥")
+                    .font(devaFont(14))
+                    .foregroundColor(pal.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+
             if model.prefs.themeMode == "sepia" {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(t("पत्रोष्णता", "Sepia warmth")) : \(num(Int(model.prefs.sepiaWarmth * 100)))%")
@@ -1426,6 +1512,16 @@ struct AaPopover: View {
             Text(language.label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
         }
         .buttonStyle(PillButtonStyle(active: active, pal: pal, solid: active))
+    }
+
+    /// One face of the page: the bundled serif, or the device's Devanagari.
+    func faceBtn(_ label: String, on: Bool) -> some View {
+        Button {
+            model.setGranthaFont(label == t("ग्रन्थाक्षरम्", "Grantha serif"))
+        } label: {
+            Text(label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(active: on, pal: pal, solid: on))
     }
 
     func themeBtn(_ label: String, _ mode: String) -> some View {

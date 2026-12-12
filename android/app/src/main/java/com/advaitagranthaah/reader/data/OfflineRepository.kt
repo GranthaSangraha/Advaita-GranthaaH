@@ -32,6 +32,14 @@ const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
 
+/** Where a book was left: its chapter, how far that is, and the verse's label. */
+data class BookProgress(
+    val chapter: Int,
+    val percent: Int,
+    val heading: String,
+    val entryId: String
+)
+
 data class LastReadPosition(
     val bookId: String,
     val chapterNumber: Int,
@@ -232,6 +240,11 @@ class OfflineRepository(private val context: Context) {
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
 
     /** 1.0 is the Material scale; the sheet offers a few steps above it. */
+    /** The bundled Noto Serif Devanagari is the page's face unless this is off. */
+    fun getGranthaFont(): Boolean = prefs.getBoolean("grantha_font", true)
+
+    fun saveGranthaFont(on: Boolean) = prefs.edit().putBoolean("grantha_font", on).apply()
+
     fun getUiScale(): Float = prefs.getFloat("ui_scale", DEFAULT_UI_SCALE).coerceIn(1f, 1.3f)
     fun saveUiScale(scale: Float) =
         prefs.edit().putFloat("ui_scale", scale.coerceIn(1f, 1.3f)).apply()
@@ -269,6 +282,52 @@ class OfflineRepository(private val context: Context) {
 
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
+
+    /**
+     * How far a book has been read, kept beside the last position so the
+     * library can show it without opening the book's JSON.
+     *
+     * Stored as `chapter|percent`, one key per book: a book never opened has
+     * no key at all, which is how the library tells "not started" from
+     * "started at the first verse".
+     */
+    fun saveBookProgress(
+        bookId: String,
+        chapterNumber: Int,
+        entryId: String,
+        percent: Int,
+        heading: String
+    ) {
+        // The heading is the place in the grantha's own units, and the entry is
+        // what opening the grantha has to scroll to, so the library both says
+        // where reading stopped and takes the reader back there.
+        val clean = heading.replace("|", " ").take(120)
+        prefs.edit()
+            .putString(
+                "progress_$bookId",
+                "$chapterNumber|${percent.coerceIn(0, 100)}|${entryId.replace("|", "")}|$clean"
+            )
+            .apply()
+    }
+
+    /** Where a book was left, or null if it has never been opened. */
+    fun getBookProgress(bookId: String): BookProgress? {
+        val raw = prefs.getString("progress_$bookId", null) ?: return null
+        val parts = raw.split("|")
+        val chapter = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        // A record written before the verse was kept holds only the chapter and
+        // the percentage; it still opens the grantha at that chapter.
+        return BookProgress(
+            chapter = chapter,
+            percent = parts.getOrNull(1)?.toIntOrNull() ?: 0,
+            heading = parts.getOrElse(3) { "" },
+            entryId = parts.getOrNull(2)?.takeIf { parts.size >= 3 } ?: ""
+        )
+    }
+
+    /** Every book's progress, for the library list. */
+    fun getAllBookProgress(catalog: List<CatalogItem>): Map<String, BookProgress> =
+        catalog.mapNotNull { item -> getBookProgress(item.id)?.let { item.id to it } }.toMap()
 
     fun saveLastRead(bookId: String, chapterNumber: Int, entryId: String? = null) {
         val editor = prefs.edit()

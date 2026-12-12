@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.advaitagranthaah.reader.data.BookProgress
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
@@ -87,6 +88,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val catalog = remember { repo.loadCatalog() }
+            // How far every book has been read, for the bars in the library.
+            var bookProgress by remember(catalog) {
+                mutableStateOf(repo.getAllBookProgress(catalog))
+            }
             var bookmarks by remember { mutableStateOf(repo.getBookmarks()) }
             var lastRead by remember { mutableStateOf(repo.getLastRead()) }
             var fontSize by remember { mutableFloatStateOf(repo.getFontSize()) }
@@ -99,6 +104,8 @@ class MainActivity : ComponentActivity() {
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
             var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
             var uiScale by remember { mutableFloatStateOf(repo.getUiScale()) }
+            // The page's face: the bundled serif, or the device's own Devanagari.
+            var granthaFont by remember { mutableStateOf(repo.getGranthaFont()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
@@ -337,7 +344,13 @@ class MainActivity : ComponentActivity() {
                             onHitsLoaded = { q, found ->
                                 libraryHitsQuery = q
                                 libraryHits = found
-                            }
+                            },
+                            granthaFont = granthaFont,
+                            onGranthaFontChanged = { on ->
+                                granthaFont = on
+                                repo.saveGranthaFont(on)
+                            },
+                            bookProgress = bookProgress
                         )
                     } else {
                         ReaderScreen(
@@ -360,6 +373,11 @@ class MainActivity : ComponentActivity() {
                                 uiScale = scale
                                 repo.saveUiScale(scale)
                             },
+                            granthaFont = granthaFont,
+                            onGranthaFontChanged = { on ->
+                                granthaFont = on
+                                repo.saveGranthaFont(on)
+                            },
                             bookmarks = bookmarks,
                             onBack = {
                                 activeBook = null
@@ -371,6 +389,15 @@ class MainActivity : ComponentActivity() {
                             onPositionChanged = { ch, entryId ->
                                 repo.saveLastRead(currentBook.id, ch, entryId)
                                 lastRead = LastReadPosition(currentBook.id, ch, entryId)
+                            },
+                            onProgressChanged = { chapter, entryId, percent, heading ->
+                                repo.saveBookProgress(currentBook.id, chapter, entryId, percent, heading)
+                                bookProgress = bookProgress + (currentBook.id to BookProgress(
+                                    chapter = chapter,
+                                    entryId = entryId,
+                                    percent = percent,
+                                    heading = heading
+                                ))
                             },
                             onFontSizeChanged = { size ->
                                 fontSize = size

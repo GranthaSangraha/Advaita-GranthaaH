@@ -668,6 +668,34 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>The page's face: the bundled Noto Serif Devanagari, or the
+    /// device's own Devanagari. Only the scripture changes.</summary>
+    private void ApplyGranthaFont(bool grantha)
+    {
+        if (_state.Prefs.GranthaFont == grantha) return;
+        _state.Prefs.GranthaFont = grantha;
+        ScheduleSavePrefs();
+        UiHelpers.DevaFamily = grantha
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
+        // The window's own font comes from the resource, so it follows here.
+        if (Application.Current is { } app)
+        {
+            app.Resources["DevaFont"] = UiHelpers.DevaFamily;
+        }
+        FontFamily = UiHelpers.DevaFamily;
+        if (_state.ActiveBook is not null)
+        {
+            var pal = CurrentPalette;
+            ApplyReaderPalette(pal);
+            RenderAaPopover(pal);
+        }
+        else
+        {
+            RenderAll();
+        }
+    }
+
     private void ApplyThemeModeChange(string mode)
     {
         _state.Prefs.ThemeMode = mode;
@@ -1204,6 +1232,66 @@ public partial class MainWindow : Window
         }
         stack.Children.Add(chapterRow);
 
+        // How far the book has been read: a thin bar and its percentage, or
+        // "not opened yet" for a grantha with no reading behind it.
+        if (_state.BookProgress.TryGetValue(book.Id, out var progress))
+        {
+            var progRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
+            var headingText = new TextBlock
+            {
+                Text = progress.Heading,
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12.5,
+                // In the accent, as the bar is: it is where you stopped.
+                Foreground = pal.Accent,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            if (!string.IsNullOrWhiteSpace(progress.Heading))
+            {
+                stack.Children.Add(headingText);
+            }
+            var percentText = new TextBlock
+            {
+                Text = $"{L.Num(progress.Percent)}%",
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 11.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = pal.Accent,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            DockPanel.SetDock(percentText, Dock.Right);
+            progRow.Children.Add(percentText);
+            var barGrid = new Grid { Height = 3, VerticalAlignment = VerticalAlignment.Center };
+            barGrid.Children.Add(new Border
+            {
+                Background = pal.AccentSoft,
+                CornerRadius = new CornerRadius(2)
+            });
+            barGrid.Children.Add(new Border
+            {
+                Background = pal.Accent,
+                CornerRadius = new CornerRadius(2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Width = 210 * Math.Clamp(progress.Percent, 0, 100) / 100.0
+            });
+            progRow.Children.Add(barGrid);
+            stack.Children.Add(progRow);
+        }
+        else
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("अद्यापि न उद्घाटितम्", "Not opened yet"),
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12,
+                Foreground = pal.Muted,
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+        }
+
         if (showAuthor && !string.IsNullOrEmpty(book.AuthorSa))
         {
             stack.Children.Add(new TextBlock
@@ -1259,7 +1347,10 @@ public partial class MainWindow : Window
         var btn = UiHelpers.CreatePlainButton(card);
         btn.Click += (_, _) =>
         {
-            _state.OpenBook(book.Id);
+            // A grantha with a place recorded opens there, not at its first
+            // verse: the card carries the chapter and the verse it stopped at.
+            var at = _state.BookProgress.TryGetValue(book.Id, out var progress) ? progress : null;
+            _state.OpenBookAtEntry(book.Id, at?.EntryId, at?.Chapter);
             RenderAll();
         };
         return btn;
@@ -2154,6 +2245,44 @@ public partial class MainWindow : Window
             themeGrid.Children.Add(btn);
         }
         stack.Children.Add(themeGrid);
+
+        // The page's face: the bundled serif, or the device's own Devanagari.
+        var faceStack = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 12) };
+        faceStack.Children.Add(new TextBlock
+        {
+            Text = L.T("अक्षर-वंशः", "Typeface"),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        var faceGrid = new UniformGrid { Columns = 2 };
+        foreach (var (lbl, grantha) in new[]
+                 {
+                     (L.T("ग्रन्थाक्षरम्", "Grantha serif"), true),
+                     (L.T("यन्त्राक्षरम्", "Device face"), false)
+                 })
+        {
+            bool active = _state.Prefs.GranthaFont == grantha;
+            var btn = UiHelpers.CreatePillButton(lbl, pal, active: active, solid: active, fontSize: 12.5, weight: FontWeights.SemiBold);
+            btn.Margin = new Thickness(0, 0, 4, 0);
+            bool on = grantha;
+            btn.Click += (_, _) => ApplyGranthaFont(on);
+            faceGrid.Children.Add(btn);
+        }
+        faceStack.Children.Add(faceGrid);
+        // A line in the chosen face, so the difference is seen as it is chosen.
+        faceStack.Children.Add(new TextBlock
+        {
+            Text = "ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = _state.Prefs.FontSize * 0.8,
+            Foreground = pal.Text,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 8, 0, 0)
+        });
+        stack.Children.Add(faceStack);
 
         // Sepia Warmth
         if (needsWarmthRow)

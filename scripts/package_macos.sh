@@ -63,6 +63,12 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/${APP_NAME}"
 cp "$ROOT_DIR/resources/corpus.sqlite" "$APP_DIR/Contents/Resources/corpus.sqlite"
 cp "$ROOT_DIR/resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+# The scripture's bundled face: four weights of Noto Serif Devanagari, read from
+# Contents/Resources/Fonts because Info.plist names that path below.
+rm -rf "$APP_DIR/Contents/Resources/Fonts"
+mkdir -p "$APP_DIR/Contents/Resources/Fonts"
+cp "$ROOT_DIR"/resources/fonts/NotoSerifDevanagari-*.ttf "$APP_DIR/Contents/Resources/Fonts/"
+cp "$ROOT_DIR/resources/fonts/OFL.txt" "$APP_DIR/Contents/Resources/Fonts/OFL.txt"
 
 cat > "$APP_DIR/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -87,6 +93,8 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
   <string>${VERSION_DISPLAY}</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>ATSApplicationFontsPath</key>
+  <string>Fonts</string>
 </dict>
 </plist>
 EOF

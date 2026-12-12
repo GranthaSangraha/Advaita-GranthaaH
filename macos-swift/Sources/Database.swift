@@ -85,6 +85,15 @@ struct ReadingState: Hashable {
     let entryIndex: Int
 }
 
+/** Where a book was left: its chapter, how far that is, and the verse's label. */
+struct BookProgress: Equatable {
+    var chapter: Int
+    var percent: Int
+    var heading: String
+    /// The verse itself, so a grantha opens where reading stopped.
+    var entryId: String
+}
+
 struct UserPrefs: Equatable {
     var themeMode: String // "system", "sepia", "light", "dark"
     var sepiaWarmth: Double
@@ -92,6 +101,9 @@ struct UserPrefs: Equatable {
     var lineSpacing: Double
     var tourCompleted: Bool
     var uiLanguage: String = "sa" // "sa" | "en"
+    /// The page is set in the bundled Noto Serif Devanagari unless this is off,
+    /// in which case it is set in the device's own Devanagari.
+    var granthaFont: Bool = true
 
     var lang: UILanguage { uiLanguage == "en" ? .en : .sa }
 }
@@ -213,6 +225,14 @@ final class AppDatabase {
                 chapter_number INTEGER NOT NULL,
                 entry_index INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS book_progress (
+                book_id TEXT PRIMARY KEY,
+                chapter_number INTEGER NOT NULL DEFAULT 1,
+                percent INTEGER NOT NULL DEFAULT 0,
+                heading TEXT NOT NULL DEFAULT '',
+                entry_id TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             CREATE TABLE IF NOT EXISTS prefs (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 theme_mode TEXT NOT NULL DEFAULT 'system',
@@ -249,6 +269,9 @@ final class AppDatabase {
         ensureColumn(table: "prefs", column: "line_spacing", definition: "REAL NOT NULL DEFAULT 6.0")
         ensureColumn(table: "prefs", column: "tour_completed", definition: "INTEGER NOT NULL DEFAULT 0")
         ensureColumn(table: "prefs", column: "ui_language", definition: "TEXT NOT NULL DEFAULT 'sa'")
+        ensureColumn(table: "prefs", column: "grantha_font", definition: "INTEGER NOT NULL DEFAULT 1")
+        ensureColumn(table: "book_progress", column: "heading", definition: "TEXT NOT NULL DEFAULT ''")
+        ensureColumn(table: "book_progress", column: "entry_id", definition: "TEXT NOT NULL DEFAULT ''")
         ensureColumn(table: "bookmarks", column: "collection", definition: "TEXT NOT NULL DEFAULT ''")
     }
 
@@ -278,7 +301,7 @@ final class AppDatabase {
     func getPrefs() -> UserPrefs {
         var stmt: OpaquePointer?
         var prefs = UserPrefs(themeMode: "system", sepiaWarmth: 0.5, fontSize: 19.0, lineSpacing: 6.0, tourCompleted: false)
-        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
+        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
             if sqlite3_step(stmt) == SQLITE_ROW {
                 prefs.themeMode = colText(stmt, 0)
                 prefs.sepiaWarmth = sqlite3_column_double(stmt, 1)
@@ -287,6 +310,7 @@ final class AppDatabase {
                 prefs.tourCompleted = sqlite3_column_int(stmt, 4) != 0
                 let lang = colText(stmt, 5)
                 prefs.uiLanguage = lang == "en" ? "en" : "sa"
+                prefs.granthaFont = sqlite3_column_int(stmt, 6) != 0
             }
         }
         sqlite3_finalize(stmt)
@@ -296,15 +320,16 @@ final class AppDatabase {
     func savePrefs(_ p: UserPrefs) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language)
-        VALUES (1, ?, ?, ?, ?, ?, ?)
+        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             theme_mode = excluded.theme_mode,
             sepia_warmth = excluded.sepia_warmth,
             font_size = excluded.font_size,
             line_spacing = excluded.line_spacing,
             tour_completed = excluded.tour_completed,
-            ui_language = excluded.ui_language
+            ui_language = excluded.ui_language,
+            grantha_font = excluded.grantha_font
         """
         if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, p.themeMode, -1, SQLITE_TRANSIENT)
@@ -313,6 +338,7 @@ final class AppDatabase {
             sqlite3_bind_double(stmt, 4, p.lineSpacing)
             sqlite3_bind_int(stmt, 5, p.tourCompleted ? 1 : 0)
             sqlite3_bind_text(stmt, 6, p.uiLanguage, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 7, p.granthaFont ? 1 : 0)
             sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)
@@ -531,6 +557,48 @@ final class AppDatabase {
         let prefix = start > 0 ? "…" : ""
         let suffix = end < text.length ? "…" : ""
         return prefix + body + suffix
+    }
+
+    /// How far every book has been read: the chapter it was left at and its
+    /// whole percentage. A book with no row here has never been opened.
+    func getBookProgress() -> [String: BookProgress] {
+        var out: [String: BookProgress] = [:]
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(userDb, "SELECT book_id, chapter_number, percent, heading, entry_id FROM book_progress", -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                out[colText(stmt, 0)] = BookProgress(
+                    chapter: Int(sqlite3_column_int(stmt, 1)),
+                    percent: Int(sqlite3_column_int(stmt, 2)),
+                    heading: colText(stmt, 3),
+                    entryId: colText(stmt, 4)
+                )
+            }
+        }
+        sqlite3_finalize(stmt)
+        return out
+    }
+
+    func saveBookProgress(_ bookId: String, chapter: Int, percent: Int, heading: String, entryId: String) {
+        var stmt: OpaquePointer?
+        let sql = """
+        INSERT INTO book_progress (book_id, chapter_number, percent, heading, entry_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(book_id) DO UPDATE SET
+            chapter_number = excluded.chapter_number,
+            percent = excluded.percent,
+            heading = excluded.heading,
+            entry_id = excluded.entry_id,
+            updated_at = CURRENT_TIMESTAMP
+        """
+        if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(chapter))
+            sqlite3_bind_int(stmt, 3, Int32(max(0, min(100, percent))))
+            sqlite3_bind_text(stmt, 4, heading, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 5, entryId, -1, SQLITE_TRANSIENT)
+            sqlite3_step(stmt)
+        }
+        sqlite3_finalize(stmt)
     }
 
     func getBookmarks() -> [BookmarkItem] {

@@ -15,6 +15,8 @@ final class AppModel: ObservableObject {
     @Published var catalog: [BookSummary] = []
     @Published var bookmarks: [BookmarkItem] = []
     @Published var readingState: ReadingState?
+    /// How far every book has been read, for the bars in the library.
+    @Published var bookProgress: [String: BookProgress] = [:]
     @Published var prefs: UserPrefs
 
     @Published var activeCollection: String = "prasthana"
@@ -30,6 +32,19 @@ final class AppModel: ObservableObject {
     @Published var flatEntries: [FlatEntry] = []
     @Published var activeEntryIndex: Int = 0
     @Published var scrollTargetIndex: Int?
+    /// When the grantha was opened. A frame that reports the top of the page
+    /// is delivered in the first moments after it, before a jump has landed,
+    /// and taking it for the place would move both the record and the page.
+    private var openedAt: Date = .distantPast
+
+    /// The last place the reader was asked to show, whether or not it is still
+    /// a change: opening the verse it is already on has to jump again, and a
+    /// value that is cleared before being set again is not seen as a change.
+    private(set) var lastScrollRequest: Int?
+    /// Counts the jumps asked for. A place is not a change when it is asked
+    /// for twice, so the count is what the page watches: opening the same
+    /// verse again always moves it.
+    @Published private(set) var scrollRequestToken: Int = 0
 
     @Published var showToc: Bool = true
     @Published var sideBySide: Bool = true
@@ -88,15 +103,28 @@ final class AppModel: ObservableObject {
     init() {
         let p = db.getPrefs()
         self.prefs = p
+        // The page's face, before anything is drawn.
+        GranthaFace.scripture = p.granthaFont ? GranthaFace.serif : GranthaFace.device
         L10n.set(p.lang)
         self.catalog = db.getCatalog()
         self.bookmarks = db.getBookmarks()
         self.readingState = db.getReadingState()
+        self.bookProgress = db.getBookProgress()
         self.tourStep = p.tourCompleted ? nil : 0
     }
 
     func savePrefs() {
         db.savePrefs(prefs)
+    }
+
+    /// The page's face: the bundled serif, or the device's own Devanagari.
+    /// Only the scripture changes; the chrome keeps the device's face.
+    func setGranthaFont(_ on: Bool) {
+        guard prefs.granthaFont != on else { return }
+        prefs.granthaFont = on
+        GranthaFace.scripture = on ? GranthaFace.serif : GranthaFace.device
+        savePrefs()
+        NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
     }
 
     func setLanguage(_ language: UILanguage) {
@@ -135,6 +163,7 @@ final class AppModel: ObservableObject {
         openHitSnippet = nil
         hitChunkId = nil
         openHitEntryId = nil
+        openedAt = Date()
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -177,8 +206,15 @@ final class AppModel: ObservableObject {
             }
         }
 
-        let targetChap = chapter ?? chapters.first?.number ?? 1
-        loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
+        // The verse is what the library's card names: without it the reader
+        // would open the grantha at its first verse, whatever the bar said.
+        var targetChap = chapter ?? chapters.first?.number ?? 1
+        var targetEntry = entryIndex
+        if let entryId, let at = flat.firstIndex(where: { $0.entry.entryId == entryId }) {
+            targetChap = flat[at].chapterNumber
+            targetEntry = flat[at].entry.entryIndex
+        }
+        loadReadingPosition(chapter: targetChap, entryIndex: targetEntry, scroll: true)
         // After the verse is on the page: the reader now opens the piece the
         // match is in, and lands on the word.
         hitScrollToken += 1
@@ -226,6 +262,8 @@ final class AppModel: ObservableObject {
     /// when re-selecting the current target so a jump is never swallowed.
     private func requestScroll(to flatIndex: Int) {
         guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        lastScrollRequest = flatIndex
+        scrollRequestToken += 1
         if scrollTargetIndex == flatIndex {
             scrollTargetIndex = nil
             DispatchQueue.main.async { [weak self] in
@@ -244,6 +282,49 @@ final class AppModel: ObservableObject {
             db.saveReadingState(rs)
             readingState = rs
         }
+        // How far the book has been read: the verse's place among its entries.
+        // A verse is one entry, so its ordinal is the fraction read.
+        if let flat = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex), !flatEntries.isEmpty {
+            let percent = max(1, min(100, ((flat + 1) * 100) / flatEntries.count))
+            // Where it stopped, in the grantha's own units and short enough
+            // for one line: १ अ. · १ ब्र. · २ मं.
+            let verse = flatEntries[flat].entry
+            let heading = PositionLabel.sa(
+                chapterNumber: chapter,
+                chapterUnit: SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0,
+                heading: verse.heading
+            )
+            let known = bookProgress[book.id]
+            if known?.percent != percent || known?.heading != heading {
+                db.saveBookProgress(
+                    book.id,
+                    chapter: chapter,
+                    percent: percent,
+                    heading: heading,
+                    entryId: verse.entryId
+                )
+                bookProgress[book.id] = BookProgress(
+                    chapter: chapter,
+                    percent: percent,
+                    heading: heading,
+                    entryId: verse.entryId
+                )
+            }
+        }
+    }
+
+    /// Record the place the page was opened at, once the jump has landed.
+    ///
+    /// The frame that reports the top of the page is delivered before a jump,
+    /// even with the frames ignored: it was queued before, so it writes the top
+    /// over the place the card named. The place the page was opened at is
+    /// known, so it is written back after the jump — where reading is.
+    func recordPlace(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+        activeChapterNum = row.chapterNumber
+        activeEntryIndex = row.entry.entryIndex
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
     }
 
     /// Called by the reader as the user scrolls. Highlights the row at the top of
@@ -251,6 +332,10 @@ final class AppModel: ObservableObject {
     /// remembers the position — but never schedules a programmatic scroll.
     func noteVisibleFlatIndex(_ flatIndex: Int) {
         guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        // The first reports after an open come from the top of a page that has
+        // not been jumped yet: they are not where reading is, and they put both
+        // the record and the page back.
+        guard Date().timeIntervalSince(openedAt) > 1.5 else { return }
         let row = flatEntries[flatIndex]
 
         if activeEntryIndex != row.entry.entryIndex {

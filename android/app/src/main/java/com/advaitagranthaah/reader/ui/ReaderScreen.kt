@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,6 +163,8 @@ fun ReaderScreen(
     initialEntryId: String? = null,
     initialHighlightQuery: String? = null,
     initialTeekaId: String? = null,
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
     fontSize: Float,
     sepiaWarmth: Float,
     lineSpacing: Float,
@@ -174,6 +177,10 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
     onPositionChanged: (chapter: Int, entryId: String) -> Unit,
+    /// How far into the book the reader has reached, as a whole percentage, so
+    /// the library can show a bar for every grantha that has been opened.
+    onProgressChanged: (chapter: Int, entryId: String, percent: Int, heading: String) -> Unit =
+        { _, _, _, _ -> },
     onFontSizeChanged: (Float) -> Unit,
     onSepiaWarmthChanged: (Float) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
@@ -287,7 +294,13 @@ fun ReaderScreen(
     var verseTopWindow by remember { mutableFloatStateOf(0f) }
     // Bumped by a tap on the found words, so the page jumps there again.
     var hitJumpTick by remember { mutableIntStateOf(0) }
+    // True while a hit's jump is still landing, so a report from
+    // the top of the page is not taken for where reading stopped.
+    var jumpingToHit by remember { mutableStateOf(false) }
     val showingResults = searchQuery.isNotBlank() && showResults
+
+    // The page in the face the reader chose: the bundled serif, or the phone's.
+    val pageFamily = scriptureFamily(granthaFont)
 
     val listState = remember(book.id) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -443,6 +456,20 @@ fun ReaderScreen(
 
     val activeSubSection = visibleFlat?.entry?.subSection ?: ""
 
+    /// Writes the place the page opened at, as the card and the reading list
+    /// read it: the chapter, the verse, and how far that is.
+    fun recordPlace(index: Int) {
+        val fe = flatEntries.getOrNull(index) ?: return
+        onPositionChanged(fe.chapterNumber, fe.entry.id)
+        val percent = if (flatEntries.isEmpty()) 0 else ((index + 1) * 100) / flatEntries.size
+        val label = positionLabelSa(
+            chapterNumber = fe.chapterNumber,
+            chapterUnit = book.divisionSingular(),
+            heading = fe.entry.heading
+        )
+        onProgressChanged(fe.chapterNumber, fe.entry.id, percent, label)
+    }
+
     /// Puts the line an opened hit's words stand on in the middle of the page.
     ///
     /// Where the line stands *inside* the verse does not change however far the
@@ -457,6 +484,7 @@ fun ReaderScreen(
         if (targetIndex < 0) return
         // The verse first, so its prose is laid out and the line is measured.
         listState.scrollToItem(targetIndex)
+        jumpingToHit = true
         for (attempt in 1..6) {
             delay(120)
             val top = anchor.lineTop
@@ -468,6 +496,9 @@ fun ReaderScreen(
             listState.scrollToItem(targetIndex, offset.toInt())
             break
         }
+        // The page has settled: the place it now shows is where reading is.
+        delay(400)
+        jumpingToHit = false
     }
 
     LaunchedEffect(pendingScrollEntryId, flatEntries) {
@@ -476,6 +507,11 @@ fun ReaderScreen(
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
+            // The place is where the page opened, whatever a frame reports
+            // before the scroll has landed: it is written after the page has
+            // settled, so the card says where reading actually is.
+            delay(400)
+            recordPlace(targetIndex)
             // The verse is on the page; its matched line may still be a
             // pageful down inside a long ṭīkā.
             jumpToHitLine()
@@ -501,13 +537,27 @@ fun ReaderScreen(
     // Persist the verse that is actually being read (debounced so scrolling does
     // not write on every frame).
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
+    val latestOnProgressChanged by rememberUpdatedState(onProgressChanged)
     LaunchedEffect(flatEntries) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { index ->
                 delay(400)
+                if (jumpingToHit) return@collectLatest
                 flatEntries.getOrNull(index)?.let { fe ->
                     latestOnPositionChanged(fe.chapterNumber, fe.entry.id)
+                    // The verse is one of the book's entries, so the place it
+                    // stands at is how far the book has been read.
+                    val percent = if (flatEntries.isEmpty()) 0
+                        else ((index + 1) * 100) / flatEntries.size
+                    // Where it stopped, in the grantha's own units, and which
+                    // verse of the chapter that is.
+                    val label = positionLabelSa(
+                        chapterNumber = fe.chapterNumber,
+                        chapterUnit = book.divisionSingular(),
+                        heading = fe.entry.heading
+                    )
+                    latestOnProgressChanged(fe.chapterNumber, fe.entry.id, percent, label)
                 }
             }
     }
@@ -1480,6 +1530,7 @@ fun ReaderScreen(
                             VerseBlock(
                                 entry = entry,
                                 proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
+                                scriptureFamily = pageFamily,
                                 teekaOptions = teekaOptions,
                                 enabledTeekas = enabledTeekas,
                                 showMoola = showMoola,
@@ -1596,6 +1647,9 @@ fun ReaderScreen(
 
     if (showSettingsSheet) {
         ReadingSettingsSheet(
+            scriptureFamily = pageFamily,
+            granthaFont = granthaFont,
+            onGranthaFontChanged = onGranthaFontChanged,
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,
@@ -1964,6 +2018,9 @@ data class ReaderLayersState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadingSettingsSheet(
+    scriptureFamily: FontFamily = ScriptureFontFamily,
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
     lang: UiLanguage,
     uiLanguage: UiLanguage,
     onUiLanguageChanged: (UiLanguage) -> Unit,
@@ -2018,6 +2075,23 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
+            SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppFilterChip(
+                    selected = granthaFont,
+                    onClick = { onGranthaFontChanged(true) },
+                    label = { Text(t(lang, "ग्रन्थाक्षरम्", "Grantha serif")) }
+                )
+                AppFilterChip(
+                    selected = !granthaFont,
+                    onClick = { onGranthaFontChanged(false) },
+                    label = { Text(t(lang, "यन्त्राक्षरम्", "Device face")) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             // A line in the chosen mode, size and spacing, so the sliders can
             // be judged here instead of after leaving the sheet.
             val previewPalette = readingPalette(
@@ -2030,12 +2104,37 @@ fun ReadingSettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // The two faces, one above the other: the bundled serif and
+                    // the device's own. If they look the same, the bundled
+                    // face is not being loaded at all, and that is what has to
+                    // be fixed rather than the choice.
+                    Text(
+                        text = t(lang, "ग्रन्थाक्षरम्", "Grantha serif"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewPalette.muted
+                    )
+                    Text(
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, GranthaSerifFamily),
+                        color = previewPalette.text
+                    )
+                    Text(
+                        text = t(lang, "यन्त्राक्षरम्", "Device face"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewPalette.muted
+                    )
+                    Text(
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, DeviceSerifFamily),
+                        color = previewPalette.text
+                    )
+                    Spacer(Modifier.height(8.dp))
                     // Two lines of verse and three of prose, because line
                     // spacing can only be seen between lines.
                     Text(
                         text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥\n" +
                             "अतो ब्रह्म जिज्ञासस्व । तत्त्वमसि ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing),
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
                         color = previewPalette.text
                     )
                     Spacer(Modifier.height(6.dp))
@@ -2047,7 +2146,7 @@ fun ReadingSettingsSheet(
                             "As line spacing grows the lines stand further apart, as in a printed book. " +
                                 "Text size grows the letters themselves."
                         ),
-                        style = scriptureProseStyle(fontSize - 1f, lineSpacing),
+                        style = scriptureProseStyle(fontSize - 1f, lineSpacing, family = scriptureFamily),
                         color = previewPalette.muted
                     )
                 }

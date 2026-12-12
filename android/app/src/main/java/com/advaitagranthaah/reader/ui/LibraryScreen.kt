@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.data.BookProgress
 import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
@@ -86,6 +88,10 @@ fun LibraryScreen(
     onUiLanguageChanged: (UiLanguage) -> Unit,
     uiScale: Float = DEFAULT_UI_SCALE,
     onUiScaleChanged: (Float) -> Unit = {},
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
+    /// The chapter and percentage each book was left at, for the bars.
+    bookProgress: Map<String, BookProgress> = emptyMap(),
     initialShowOnboarding: Boolean = false,
     onOnboardingCompleted: () -> Unit = {},
     onThemeChanged: (ReadingTheme) -> Unit,
@@ -380,6 +386,7 @@ fun LibraryScreen(
                         groups = groups,
                         continueItem = lastReadItem,
                         continueTarget = lastRead,
+                        progress = bookProgress,
                         onContinue = { item, chapter, entryId ->
                             onOpenBook(item, chapter, entryId, null, null)
                         },
@@ -428,6 +435,8 @@ fun LibraryScreen(
 
     if (showDisplay) {
         ReadingSettingsSheet(
+            granthaFont = granthaFont,
+            onGranthaFontChanged = onGranthaFontChanged,
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,
@@ -605,6 +614,7 @@ private fun LibraryList(
     groups: List<Pair<String, List<CatalogItem>>>,
     continueItem: CatalogItem?,
     continueTarget: LastReadPosition?,
+    progress: Map<String, BookProgress> = emptyMap(),
     onContinue: (CatalogItem, Int, String?) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     firstRowTarget: Modifier
@@ -623,7 +633,16 @@ private fun LibraryList(
                     lang = lang,
                     item = continueItem,
                     chapter = continueTarget.chapterNumber,
-                    onClick = { onContinue(continueItem, continueTarget.chapterNumber, continueTarget.entryId) }
+                    percent = progress[continueItem.id]?.percent,
+                    heading = progress[continueItem.id]?.heading,
+                    onClick = {
+                        val at = progress[continueItem.id]
+                        onContinue(
+                            continueItem,
+                            continueTarget.chapterNumber,
+                            at?.entryId?.takeIf { it.isNotBlank() } ?: continueTarget.entryId
+                        )
+                    }
                 )
             }
         }
@@ -647,7 +666,21 @@ private fun LibraryList(
                 GranthaRow(
                     lang = lang,
                     item = row,
-                    onClick = { onOpen(row) },
+                    percent = progress[row.id]?.percent,
+                    heading = progress[row.id]?.heading,
+                    // A grantha with a place recorded opens there, not at its
+                    // first verse.
+                    onClick = {
+                        // A grantha with a place recorded opens there — at its
+                        // verse when the verse is known, at its chapter when
+                        // the record predates it.
+                        val at = progress[row.id]
+                        if (at != null) {
+                            onContinue(row, at.chapter, at.entryId.takeIf { it.isNotBlank() })
+                        } else {
+                            onOpen(row)
+                        }
+                    },
                     modifier = if (groupIndex == 0 && index == 0) firstRowTarget else Modifier
                 )
             }
@@ -655,8 +688,51 @@ private fun LibraryList(
     }
 }
 
+/**
+ * How far a grantha has been read: a thin bar and its percentage, under the
+ * book's own line. A book never opened shows what it holds instead, so a
+ * "0%" bar never has to stand for "not started".
+ */
 @Composable
-private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onClick: () -> Unit) {
+private fun ProgressLine(lang: UiLanguage, percent: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(percent.coerceIn(0, 100) / 100f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = t(lang, "${localizedDigits(lang, percent)}%", "$percent%"),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ContinueCard(
+    lang: UiLanguage,
+    item: CatalogItem,
+    chapter: Int,
+    percent: Int? = null,
+    heading: String? = null,
+    onClick: () -> Unit
+) {
     val accent = readableAccent(identityFor(item.collection).accent, MaterialTheme.colorScheme)
     ElevatedCard(
         onClick = onClick,
@@ -690,6 +766,22 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (!heading.isNullOrBlank()) {
+                    // Where reading stopped, in the text's own words, as the
+                    // rows of the library say it.
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (percent != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ProgressLine(lang = lang, percent = percent)
+                }
             }
             Spacer(Modifier.width(12.dp))
             Box(
@@ -715,6 +807,8 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
 private fun GranthaRow(
     lang: UiLanguage,
     item: CatalogItem,
+    percent: Int? = null,
+    heading: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -792,6 +886,30 @@ private fun GranthaRow(
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                 color = MaterialTheme.colorScheme.primary
             )
+            Spacer(Modifier.height(8.dp))
+            if (!heading.isNullOrBlank()) {
+                // Where reading stopped, in the text's own words.
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                    // In the accent, as the bar is: it is where you stopped,
+                    // not another piece of the grantha's description.
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            if (percent != null) {
+                ProgressLine(lang = lang, percent = percent)
+            } else {
+                // Not opened yet: what it holds is more useful than a 0% bar.
+                Text(
+                    text = t(lang, "अद्यापि न उद्घाटितम्", "Not opened yet"),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                )
+            }
         }
     }
 }

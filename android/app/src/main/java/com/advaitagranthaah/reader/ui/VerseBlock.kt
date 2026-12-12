@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -180,6 +181,7 @@ class HitAnchor(val query: String, val layerId: String = "") {
 @Composable
 internal fun VerseBlock(
     entry: VerseEntry,
+    scriptureFamily: FontFamily = ScriptureFontFamily,
     proseLabelSa: String,
     teekaOptions: List<TeekaOption>,
     enabledTeekas: Set<String>,
@@ -399,7 +401,7 @@ internal fun VerseBlock(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = highlightQueryText(foundSnippet, highlightQuery),
-                    style = scriptureTeekaStyle(fontSize - 2f, lineSpacing),
+                    style = scriptureTeekaStyle(fontSize - 2f, lineSpacing, scriptureFamily),
                     color = textColor,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
@@ -438,7 +440,7 @@ internal fun VerseBlock(
             Spacer(Modifier.height(10.dp))
             ScriptureText(
                 text = highlightQueryText(entry.moola, highlightQuery),
-                style = scriptureMoolaStyle(fontSize, lineSpacing),
+                style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
                 color = textColor,
                 anchor = if (anchorText != null && anchorText == entry.moola) hitAnchor else null,
                 modifier = Modifier
@@ -482,7 +484,7 @@ internal fun VerseBlock(
                     Spacer(Modifier.height(4.dp))
                     ScriptureText(
                         text = highlightQueryText(entry.bhashya, highlightQuery, boldQuotes = true),
-                        style = scriptureProseStyle(fontSize, lineSpacing),
+                        style = scriptureProseStyle(fontSize, lineSpacing, family = scriptureFamily),
                         color = textColor,
                         anchor = if (anchorText != null && anchorText == entry.bhashya) hitAnchor else null
                     )
@@ -517,7 +519,7 @@ internal fun VerseBlock(
                                 Spacer(Modifier.height(4.dp))
                                 ScriptureText(
                                     text = highlightQueryText(teekaText, highlightQuery, boldQuotes = true),
-                                    style = scriptureTeekaStyle(fontSize, lineSpacing),
+                                    style = scriptureTeekaStyle(fontSize, lineSpacing, scriptureFamily),
                                     color = textColor.copy(alpha = 0.9f),
                                     anchor = if (anchorText != null && anchorText == teekaText) hitAnchor else null
                                 )

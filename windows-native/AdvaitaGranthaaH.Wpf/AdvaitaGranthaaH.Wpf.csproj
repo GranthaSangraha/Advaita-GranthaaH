@@ -24,6 +24,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
+    <!-- The scripture's bundled face: four weights of Noto Serif Devanagari,
+         read from the assembly through a pack URI, so no install is needed. -->
+    <Resource Include="Fonts\NotoSerifDevanagari-*.ttf" />
     <Resource Include="..\..\resources\AppIcon.ico">
       <Link>AppIcon.ico</Link>
     </Resource>

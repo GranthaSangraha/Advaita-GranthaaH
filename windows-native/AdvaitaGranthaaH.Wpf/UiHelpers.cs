@@ -16,8 +16,17 @@ internal static class UiHelpers
 {
     private static readonly FontFamily FallbackDevaFont = new("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
 
-    public static FontFamily DevaFont =>
-        Application.Current?.TryFindResource("DevaFont") as FontFamily ?? FallbackDevaFont;
+    /// <summary>The bundled Noto Serif Devanagari, four weights, from the
+    /// assembly's own resources — no install needed on the machine.</summary>
+    private static readonly FontFamily BundledSerifFont =
+        new(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari");
+
+    /// <summary>The page's face: the bundled serif unless the reader chose the
+    /// device's own Devanagari. The chrome is set in whichever is chosen, as it
+    /// always was on Windows.</summary>
+    public static FontFamily DevaFamily { get; set; } = BundledSerifFont;
+
+    public static FontFamily DevaFont => DevaFamily;
 
     private static readonly ControlTemplate FlatButtonTemplate = CreateFlatButtonTemplate();
 

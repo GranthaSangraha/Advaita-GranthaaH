@@ -39,7 +39,7 @@ func uiFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
     if L10n.current == .en {
         return .system(size: size, weight: weight)
     }
-    return devaFont(size, weight: weight)
+    return chromeFont(size, weight: weight)
 }
 
 func collectionLabel(_ id: String) -> String {

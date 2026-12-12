@@ -65,6 +65,22 @@ struct AppPalette {
     }
 }
 
+/// The two faces the scripture can be set in: the bundled Noto Serif
+/// Devanagari (drawn for Sanskrit, four weights) and the device's own
+/// Devanagari. `scripture` is which one the reader chose for the page; the
+/// chrome keeps the device's face either way, so only the reading text changes.
+enum GranthaFace {
+    static let serif = "Noto Serif Devanagari"
+    static let device = "Kohinoor Devanagari"
+    static var scripture: String = serif
+}
+
+/// Reading text: the face chosen for the page.
 func devaFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-    Font.custom("Kohinoor Devanagari", size: size).weight(weight)
+    Font.custom(GranthaFace.scripture, size: size).weight(weight)
+}
+
+/// Chrome: the device's own Devanagari, whatever the page is set in.
+func chromeFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    Font.custom(GranthaFace.device, size: size).weight(weight)
 }
