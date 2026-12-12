@@ -634,6 +634,7 @@ private fun LibraryList(
                     item = continueItem,
                     chapter = continueTarget.chapterNumber,
                     percent = progress[continueItem.id]?.percent,
+                    heading = progress[continueItem.id]?.heading,
                     onClick = {
                         val at = progress[continueItem.id]
                         onContinue(
@@ -729,6 +730,7 @@ private fun ContinueCard(
     item: CatalogItem,
     chapter: Int,
     percent: Int? = null,
+    heading: String? = null,
     onClick: () -> Unit
 ) {
     val accent = readableAccent(identityFor(item.collection).accent, MaterialTheme.colorScheme)
@@ -764,6 +766,18 @@ private fun ContinueCard(
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (!heading.isNullOrBlank()) {
+                    // Where reading stopped, in the text's own words, as the
+                    // rows of the library say it.
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (percent != null) {
                     Spacer(Modifier.height(8.dp))
                     ProgressLine(lang = lang, percent = percent)
