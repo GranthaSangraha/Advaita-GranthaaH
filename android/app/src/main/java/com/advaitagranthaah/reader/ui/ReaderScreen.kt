@@ -1889,6 +1889,10 @@ private fun NavigatorContent(
     val lang = LocalUiLanguage.current
     var navChapterNum by remember(currentChapterNum) { mutableIntStateOf(currentChapterNum) }
     var filterAdhikaranaOnly by remember { mutableStateOf(false) }
+    // Which unit of the chapter the list shows: "" is the whole chapter.
+    var navSubSection by remember(navChapterNum) {
+        mutableStateOf(if (currentChapterNum == navChapterNum) activeSubSection.orEmpty() else "")
+    }
 
     val navChapter = book.chapters.find { it.number == navChapterNum } ?: book.chapters.firstOrNull()
     val hasAdhikaranas = remember(navChapter) {
@@ -1937,7 +1941,10 @@ private fun NavigatorContent(
                     book.chapters.forEach { ch ->
                         AppFilterChip(
                             selected = ch.number == navChapterNum,
-                            onClick = { navChapterNum = ch.number },
+                            onClick = {
+                                navChapterNum = ch.number
+                                navSubSection = ""
+                            },
                             label = { Text("${ch.number}. ${ch.titleSa}", maxLines = 1) }
                         )
                     }
@@ -1973,11 +1980,19 @@ private fun NavigatorContent(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // The whole chapter first, then each unit: a chip filters
+                    // the list below, and the panel stays open so the units
+                    // can be walked through without opening the contents
+                    // again for each one.
+                    AppFilterChip(
+                        selected = navSubSection.isEmpty(),
+                        onClick = { navSubSection = "" },
+                        label = { Text(t(lang, "सर्वम्", "All")) }
+                    )
                     subSections.forEach { sub ->
-                        val first = navChapter?.entries?.firstOrNull { it.subSection == sub }
                         AppFilterChip(
-                            selected = sub == activeSubSection,
-                            onClick = { if (first != null) onSelectEntry(navChapterNum, first.id) },
+                            selected = sub == navSubSection,
+                            onClick = { navSubSection = if (navSubSection == sub) "" else sub },
                             label = { Text(sub, maxLines = 1) }
                         )
                     }
@@ -1989,11 +2004,9 @@ private fun NavigatorContent(
             Spacer(Modifier.height(8.dp))
 
             val entries = navChapter?.entries ?: emptyList()
-            val displayEntries = if (filterAdhikaranaOnly) {
-                entries.filter { it.adhikarana.isNotBlank() }
-            } else {
-                entries
-            }
+            val displayEntries = entries
+                .filter { navSubSection.isEmpty() || it.subSection == navSubSection }
+                .filter { !filterAdhikaranaOnly || it.adhikarana.isNotBlank() }
 
             LazyColumn(
                 modifier = Modifier
