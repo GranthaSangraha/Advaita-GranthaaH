@@ -328,7 +328,14 @@ public sealed class AppState : INotifyPropertyChanged
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
         // How far the book has been read, from the verse's place among its rows.
-        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, row.Entry.Heading);
+        // Where it stopped, in the grantha's own units, not only its heading.
+        var chapterTitle = Chapters.FirstOrDefault(c => c.Number == row.ChapterNumber)?.TitleSa ?? "";
+        var label = SanskritFormat.PositionLabel(
+            chapterTitle,
+            row.Entry.Heading,
+            row.Entry.Moola,
+            SanskritFormat.VerseUnit(ActiveBook.Id, ActiveBook.Collection));
+        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, label);
     }
 
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>

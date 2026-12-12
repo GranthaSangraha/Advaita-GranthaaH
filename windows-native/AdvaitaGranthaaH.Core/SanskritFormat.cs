@@ -52,6 +52,36 @@ public static class SanskritFormat
         };
     }
 
+    /// <summary>The verse number a mūla ends with ("… ॥१२॥"), or null.</summary>
+    public static string? TrailingVerseNumber(string moola)
+    {
+        if (string.IsNullOrWhiteSpace(moola)) return null;
+        var match = System.Text.RegularExpressions.Regex.Match(moola.Trim(), "[०-९]+\\s*॥\\s*$");
+        if (!match.Success) return null;
+        var digits = new string(match.Value.Where(c => c >= '०' && c <= '९').ToArray());
+        return digits.Length == 0 ? null : digits;
+    }
+
+    /// <summary>The text's own word for one verse: a sūtra in the Brahma
+    /// Sūtras, a śloka in the Gītā and the stotras, a mantra elsewhere.</summary>
+    public static string VerseUnit(string bookId, string collection)
+    {
+        if (bookId == "brahmasutra") return "सूत्रम्";
+        if (bookId == "gita" || collection == "stotra") return "श्लोकः";
+        return "मन्त्रः";
+    }
+
+    /// <summary>Where reading stopped, in the grantha's own units:
+    /// "तृतीयोऽध्यायः · तृतीयं ब्राह्मणम् · मन्त्रः १२".</summary>
+    public static string PositionLabel(string chapterTitle, string heading, string moola, string verseUnit)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(chapterTitle)) parts.Add(chapterTitle);
+        if (!string.IsNullOrWhiteSpace(heading)) parts.Add(heading);
+        if (TrailingVerseNumber(moola) is { } number) parts.Add($"{verseUnit} {number}");
+        return string.Join(" · ", parts);
+    }
+
     public static string FormatDivisionCount(string bookId, string collection, int count, bool english = false)
     {
         if (english)

@@ -1242,7 +1242,8 @@ public partial class MainWindow : Window
                 Text = progress.Heading,
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 12.5,
-                Foreground = pal.Muted,
+                // In the accent, as the bar is: it is where you stopped.
+                Foreground = pal.Accent,
                 TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 6, 0, 0)

@@ -859,7 +859,9 @@ private fun GranthaRow(
                 Text(
                     text = heading,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // In the accent, as the bar is: it is where you stopped,
+                    // not another piece of the grantha's description.
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

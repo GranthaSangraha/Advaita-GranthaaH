@@ -562,9 +562,11 @@ struct BookCard: View {
                         .lineLimit(2)
                 }
                 if !heading.isEmpty {
+                    // In the accent, as the bar is: it is where you stopped,
+                    // not another piece of the grantha's description.
                     Text(heading)
                         .font(devaFont(12.5))
-                        .foregroundColor(pal.muted)
+                        .foregroundColor(pal.accent)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }

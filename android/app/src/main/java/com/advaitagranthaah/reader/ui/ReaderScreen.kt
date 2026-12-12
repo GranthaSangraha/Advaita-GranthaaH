@@ -522,7 +522,14 @@ fun ReaderScreen(
                     // stands at is how far the book has been read.
                     val percent = if (flatEntries.isEmpty()) 0
                         else ((index + 1) * 100) / flatEntries.size
-                    latestOnProgressChanged(fe.chapterNumber, percent, fe.entry.heading)
+                    // Where it stopped, in the grantha's own units.
+                    val label = positionLabelSa(
+                        chapterTitle = chapters.firstOrNull { it.number == fe.chapterNumber }?.titleSa ?: "",
+                        heading = fe.entry.heading,
+                        moola = fe.entry.moola,
+                        verseUnit = verseUnitSa(book.id, book.collection)
+                    )
+                    latestOnProgressChanged(fe.chapterNumber, percent, label)
                 }
             }
     }
