@@ -1615,6 +1615,7 @@ fun ReaderScreen(
                         book = book,
                         currentChapterNum = currentChapterNum,
                         accentColor = accentColor,
+                        activeSubSection = visibleFlat?.entry?.subSection,
                         onSelectEntry = { chapNum, entryId ->
                             jumpToEntryInChapter(chapNum, entryId)
                         }
@@ -1634,6 +1635,7 @@ fun ReaderScreen(
                     cardColor = cardColor,
                     textColor = textColor,
                     accentColor = accentColor,
+                    activeSubSection = visibleFlat?.entry?.subSection,
                     onSelectEntry = { chapNum, entryId ->
                         scope.launch { drawerState.close() }
                         jumpToEntryInChapter(chapNum, entryId)
@@ -1858,6 +1860,7 @@ private fun NavigatorDrawerSheet(
     cardColor: Color,
     textColor: Color,
     accentColor: Color,
+    activeSubSection: String? = null,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
     ModalDrawerSheet(
@@ -1869,6 +1872,7 @@ private fun NavigatorDrawerSheet(
             book = book,
             currentChapterNum = currentChapterNum,
             accentColor = accentColor,
+            activeSubSection = activeSubSection,
             onSelectEntry = onSelectEntry
         )
     }
@@ -1879,6 +1883,7 @@ private fun NavigatorContent(
     book: ScriptureBook,
     currentChapterNum: Int,
     accentColor: Color,
+    activeSubSection: String? = null,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
     val lang = LocalUiLanguage.current
@@ -1934,6 +1939,46 @@ private fun NavigatorContent(
                             selected = ch.number == navChapterNum,
                             onClick = { navChapterNum = ch.number },
                             label = { Text("${ch.number}. ${ch.titleSa}", maxLines = 1) }
+                        )
+                    }
+                }
+            }
+
+            // The chapter's own units, one chip each — a pāda in the Brahma
+            // Sūtras, a brāhmaṇa in the Bṛhadāraṇyaka, a khaṇḍa in the
+            // Chāndogya, a vallī in the Kaṭha: whatever the grantha divides
+            // itself into. A chip jumps to the first verse of its unit, which
+            // is the quick way through a chapter of forty sutras.
+            val subSections = remember(navChapter) {
+                navChapter?.entries
+                    ?.mapNotNull { it.subSection.takeIf { sub -> sub.isNotBlank() } }
+                    ?.distinct()
+                    ?: emptyList()
+            }
+            if (subSections.size > 1) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = t(
+                        lang,
+                        innerSectionUnitSa(book.id, subSections.first()),
+                        innerSectionUnitEn(book.id, subSections.first())
+                    ) + "ः",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    subSections.forEach { sub ->
+                        val first = navChapter?.entries?.firstOrNull { it.subSection == sub }
+                        AppFilterChip(
+                            selected = sub == activeSubSection,
+                            onClick = { if (first != null) onSelectEntry(navChapterNum, first.id) },
+                            label = { Text(sub, maxLines = 1) }
                         )
                     }
                 }
