@@ -294,6 +294,9 @@ fun ReaderScreen(
     var verseTopWindow by remember { mutableFloatStateOf(0f) }
     // Bumped by a tap on the found words, so the page jumps there again.
     var hitJumpTick by remember { mutableIntStateOf(0) }
+    // True while a hit's jump is still landing, so a report from
+    // the top of the page is not taken for where reading stopped.
+    var jumpingToHit by remember { mutableStateOf(false) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
     // The page in the face the reader chose: the bundled serif, or the phone's.
@@ -467,6 +470,7 @@ fun ReaderScreen(
         if (targetIndex < 0) return
         // The verse first, so its prose is laid out and the line is measured.
         listState.scrollToItem(targetIndex)
+        jumpingToHit = true
         for (attempt in 1..6) {
             delay(120)
             val top = anchor.lineTop
@@ -478,6 +482,9 @@ fun ReaderScreen(
             listState.scrollToItem(targetIndex, offset.toInt())
             break
         }
+        // The page has settled: the place it now shows is where reading is.
+        delay(400)
+        jumpingToHit = false
     }
 
     LaunchedEffect(pendingScrollEntryId, flatEntries) {
@@ -517,6 +524,7 @@ fun ReaderScreen(
             .distinctUntilChanged()
             .collectLatest { index ->
                 delay(400)
+                if (jumpingToHit) return@collectLatest
                 flatEntries.getOrNull(index)?.let { fe ->
                     latestOnPositionChanged(fe.chapterNumber, fe.entry.id)
                     // The verse is one of the book's entries, so the place it

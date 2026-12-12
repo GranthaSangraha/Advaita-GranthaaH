@@ -665,7 +665,10 @@ struct ReaderView: View {
     private func suppressScrollFollowing() {
         tracker.lastTopFlatIndex = -1
         tracker.suppressFrames = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        // Long enough to cover every step of the jump: a report from the top
+        // of the page while it is still on its way would otherwise be taken
+        // for the place the reader stopped, and the card would forget it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             tracker.suppressFrames = false
         }
     }
