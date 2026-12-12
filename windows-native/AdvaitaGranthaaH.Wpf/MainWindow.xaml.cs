@@ -1237,6 +1237,20 @@ public partial class MainWindow : Window
         if (_state.BookProgress.TryGetValue(book.Id, out var progress))
         {
             var progRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
+            var headingText = new TextBlock
+            {
+                Text = progress.Heading,
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12.5,
+                Foreground = pal.Muted,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            if (!string.IsNullOrWhiteSpace(progress.Heading))
+            {
+                stack.Children.Add(headingText);
+            }
             var percentText = new TextBlock
             {
                 Text = $"{L.Num(progress.Percent)}%",

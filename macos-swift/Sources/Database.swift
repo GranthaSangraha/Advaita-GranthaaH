@@ -85,6 +85,13 @@ struct ReadingState: Hashable {
     let entryIndex: Int
 }
 
+/** Where a book was left: its chapter, how far that is, and the verse's label. */
+struct BookProgress: Equatable {
+    var chapter: Int
+    var percent: Int
+    var heading: String
+}
+
 struct UserPrefs: Equatable {
     var themeMode: String // "system", "sepia", "light", "dark"
     var sepiaWarmth: Double
@@ -220,6 +227,7 @@ final class AppDatabase {
                 book_id TEXT PRIMARY KEY,
                 chapter_number INTEGER NOT NULL DEFAULT 1,
                 percent INTEGER NOT NULL DEFAULT 0,
+                heading TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             CREATE TABLE IF NOT EXISTS prefs (
@@ -259,6 +267,7 @@ final class AppDatabase {
         ensureColumn(table: "prefs", column: "tour_completed", definition: "INTEGER NOT NULL DEFAULT 0")
         ensureColumn(table: "prefs", column: "ui_language", definition: "TEXT NOT NULL DEFAULT 'sa'")
         ensureColumn(table: "prefs", column: "grantha_font", definition: "INTEGER NOT NULL DEFAULT 1")
+        ensureColumn(table: "book_progress", column: "heading", definition: "TEXT NOT NULL DEFAULT ''")
         ensureColumn(table: "bookmarks", column: "collection", definition: "TEXT NOT NULL DEFAULT ''")
     }
 
@@ -548,32 +557,38 @@ final class AppDatabase {
 
     /// How far every book has been read: the chapter it was left at and its
     /// whole percentage. A book with no row here has never been opened.
-    func getBookProgress() -> [String: (chapter: Int, percent: Int)] {
-        var out: [String: (chapter: Int, percent: Int)] = [:]
+    func getBookProgress() -> [String: BookProgress] {
+        var out: [String: BookProgress] = [:]
         var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(userDb, "SELECT book_id, chapter_number, percent FROM book_progress", -1, &stmt, nil) == SQLITE_OK {
+        if sqlite3_prepare_v2(userDb, "SELECT book_id, chapter_number, percent, heading FROM book_progress", -1, &stmt, nil) == SQLITE_OK {
             while sqlite3_step(stmt) == SQLITE_ROW {
-                out[colText(stmt, 0)] = (Int(sqlite3_column_int(stmt, 1)), Int(sqlite3_column_int(stmt, 2)))
+                out[colText(stmt, 0)] = BookProgress(
+                    chapter: Int(sqlite3_column_int(stmt, 1)),
+                    percent: Int(sqlite3_column_int(stmt, 2)),
+                    heading: colText(stmt, 3)
+                )
             }
         }
         sqlite3_finalize(stmt)
         return out
     }
 
-    func saveBookProgress(_ bookId: String, chapter: Int, percent: Int) {
+    func saveBookProgress(_ bookId: String, chapter: Int, percent: Int, heading: String) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO book_progress (book_id, chapter_number, percent, updated_at)
-        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        INSERT INTO book_progress (book_id, chapter_number, percent, heading, updated_at)
+        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(book_id) DO UPDATE SET
             chapter_number = excluded.chapter_number,
             percent = excluded.percent,
+            heading = excluded.heading,
             updated_at = CURRENT_TIMESTAMP
         """
         if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
             sqlite3_bind_int(stmt, 2, Int32(chapter))
             sqlite3_bind_int(stmt, 3, Int32(max(0, min(100, percent))))
+            sqlite3_bind_text(stmt, 4, heading, -1, SQLITE_TRANSIENT)
             sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)

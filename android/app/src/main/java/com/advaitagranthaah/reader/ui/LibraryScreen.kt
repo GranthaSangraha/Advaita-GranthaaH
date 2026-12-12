@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.data.BookProgress
 import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
@@ -90,7 +91,7 @@ fun LibraryScreen(
     granthaFont: Boolean = true,
     onGranthaFontChanged: (Boolean) -> Unit = {},
     /// The chapter and percentage each book was left at, for the bars.
-    bookProgress: Map<String, Pair<Int, Int>> = emptyMap(),
+    bookProgress: Map<String, BookProgress> = emptyMap(),
     initialShowOnboarding: Boolean = false,
     onOnboardingCompleted: () -> Unit = {},
     onThemeChanged: (ReadingTheme) -> Unit,
@@ -613,7 +614,7 @@ private fun LibraryList(
     groups: List<Pair<String, List<CatalogItem>>>,
     continueItem: CatalogItem?,
     continueTarget: LastReadPosition?,
-    progress: Map<String, Pair<Int, Int>> = emptyMap(),
+    progress: Map<String, BookProgress> = emptyMap(),
     onContinue: (CatalogItem, Int, String?) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     firstRowTarget: Modifier
@@ -632,7 +633,7 @@ private fun LibraryList(
                     lang = lang,
                     item = continueItem,
                     chapter = continueTarget.chapterNumber,
-                    percent = progress[continueItem.id]?.second,
+                    percent = progress[continueItem.id]?.percent,
                     onClick = { onContinue(continueItem, continueTarget.chapterNumber, continueTarget.entryId) }
                 )
             }
@@ -657,7 +658,8 @@ private fun LibraryList(
                 GranthaRow(
                     lang = lang,
                     item = row,
-                    percent = progress[row.id]?.second,
+                    percent = progress[row.id]?.percent,
+                    heading = progress[row.id]?.heading,
                     onClick = { onOpen(row) },
                     modifier = if (groupIndex == 0 && index == 0) firstRowTarget else Modifier
                 )
@@ -773,6 +775,7 @@ private fun GranthaRow(
     lang: UiLanguage,
     item: CatalogItem,
     percent: Int? = null,
+    heading: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -851,6 +854,17 @@ private fun GranthaRow(
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(8.dp))
+            if (!heading.isNullOrBlank()) {
+                // Where reading stopped, in the text's own words.
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             if (percent != null) {
                 ProgressLine(lang = lang, percent = percent)
             } else {

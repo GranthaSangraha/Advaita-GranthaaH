@@ -17,7 +17,7 @@ public sealed class AppState : INotifyPropertyChanged
     public ReadingState? ReadingState { get; private set; }
 
     /// <summary>How far every book has been read, for the bars in the library.</summary>
-    public Dictionary<string, (int Chapter, int Percent)> BookProgress { get; private set; } = new();
+    public Dictionary<string, BookProgress> BookProgress { get; private set; } = new();
     public UserPrefs Prefs { get; }
 
     private string _activeCollection = "prasthana";
@@ -328,7 +328,7 @@ public sealed class AppState : INotifyPropertyChanged
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
         // How far the book has been read, from the verse's place among its rows.
-        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count);
+        SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, row.Entry.Heading);
     }
 
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>

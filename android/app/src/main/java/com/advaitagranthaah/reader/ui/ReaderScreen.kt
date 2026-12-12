@@ -179,7 +179,7 @@ fun ReaderScreen(
     onPositionChanged: (chapter: Int, entryId: String) -> Unit,
     /// How far into the book the reader has reached, as a whole percentage, so
     /// the library can show a bar for every grantha that has been opened.
-    onProgressChanged: (chapter: Int, percent: Int) -> Unit = { _, _ -> },
+    onProgressChanged: (chapter: Int, percent: Int, heading: String) -> Unit = { _, _, _ -> },
     onFontSizeChanged: (Float) -> Unit,
     onSepiaWarmthChanged: (Float) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
@@ -522,7 +522,7 @@ fun ReaderScreen(
                     // stands at is how far the book has been read.
                     val percent = if (flatEntries.isEmpty()) 0
                         else ((index + 1) * 100) / flatEntries.size
-                    latestOnProgressChanged(fe.chapterNumber, percent)
+                    latestOnProgressChanged(fe.chapterNumber, percent, fe.entry.heading)
                 }
             }
     }

@@ -32,6 +32,9 @@ const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
 
+/** Where a book was left: its chapter, how far that is, and the verse's label. */
+data class BookProgress(val chapter: Int, val percent: Int, val heading: String)
+
 data class LastReadPosition(
     val bookId: String,
     val chapterNumber: Int,
@@ -283,23 +286,26 @@ class OfflineRepository(private val context: Context) {
      * no key at all, which is how the library tells "not started" from
      * "started at the first verse".
      */
-    fun saveBookProgress(bookId: String, chapterNumber: Int, percent: Int) {
+    fun saveBookProgress(bookId: String, chapterNumber: Int, percent: Int, heading: String) {
+        // The heading is the verse's own label ("अध्यायः २ · मन्त्रः १४"), so the
+        // library can say where reading stopped without opening the book.
+        val clean = heading.replace("|", " ").take(120)
         prefs.edit()
-            .putString("progress_$bookId", "$chapterNumber|${percent.coerceIn(0, 100)}")
+            .putString("progress_$bookId", "$chapterNumber|${percent.coerceIn(0, 100)}|$clean")
             .apply()
     }
 
-    /** The chapter and percentage a book was left at, or null if never opened. */
-    fun getBookProgress(bookId: String): Pair<Int, Int>? {
+    /** Where a book was left, or null if it has never been opened. */
+    fun getBookProgress(bookId: String): BookProgress? {
         val raw = prefs.getString("progress_$bookId", null) ?: return null
         val parts = raw.split("|")
-        if (parts.size != 2) return null
+        if (parts.size < 2) return null
         val chapter = parts[0].toIntOrNull() ?: return null
-        return chapter to (parts[1].toIntOrNull() ?: 0)
+        return BookProgress(chapter, parts[1].toIntOrNull() ?: 0, parts.getOrElse(2) { "" })
     }
 
-    /** Every book's chapter and percentage, for the library list. */
-    fun getAllBookProgress(catalog: List<CatalogItem>): Map<String, Pair<Int, Int>> =
+    /** Every book's progress, for the library list. */
+    fun getAllBookProgress(catalog: List<CatalogItem>): Map<String, BookProgress> =
         catalog.mapNotNull { item -> getBookProgress(item.id)?.let { item.id to it } }.toMap()
 
     fun saveLastRead(bookId: String, chapterNumber: Int, entryId: String? = null) {

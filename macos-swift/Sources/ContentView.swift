@@ -441,7 +441,8 @@ struct LibraryView: View {
                                         lang: lang,
                                         showAuthor: mixedAuthors,
                                         highlighted: model.tourStep == 3 && idx == 0,
-                                        percent: model.bookProgress[book.id]?.percent
+                                        percent: model.bookProgress[book.id]?.percent,
+                                        heading: model.bookProgress[book.id]?.heading ?? ""
                                     ) {
                                         model.openBook(book.id)
                                     }
@@ -504,6 +505,8 @@ struct BookCard: View {
     var highlighted: Bool = false
     /// How far the book has been read, or nil when it has never been opened.
     var percent: Int? = nil
+    /// Where reading stopped, in the text's own words.
+    var heading: String = ""
     let action: () -> Void
 
     /// The author sometimes carries its commentary in parentheses
@@ -557,6 +560,13 @@ struct BookCard: View {
                         .font(devaFont(12.5))
                         .foregroundColor(pal.muted)
                         .lineLimit(2)
+                }
+                if !heading.isEmpty {
+                    Text(heading)
+                        .font(devaFont(12.5))
+                        .foregroundColor(pal.muted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
                 if let percent {
                     // How far the book has been read, at its own foot.

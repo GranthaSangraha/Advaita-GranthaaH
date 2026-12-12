@@ -60,6 +60,15 @@ public sealed record BookmarkItem(
 
 public sealed record ReadingState(string BookId, int ChapterNumber, int EntryIndex);
 
+/// <summary>Where a book was left: its chapter, how far that is, and the
+/// verse's own label ("अध्यायः २ · मन्त्रः १४").</summary>
+public sealed class BookProgress
+{
+    public int Chapter { get; set; } = 1;
+    public int Percent { get; set; }
+    public string Heading { get; set; } = "";
+}
+
 public sealed class UserPrefs
 {
     public string ThemeMode { get; set; } = "system"; // "system", "sepia", "light", "dark"

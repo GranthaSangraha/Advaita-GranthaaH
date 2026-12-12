@@ -16,7 +16,7 @@ final class AppModel: ObservableObject {
     @Published var bookmarks: [BookmarkItem] = []
     @Published var readingState: ReadingState?
     /// How far every book has been read, for the bars in the library.
-    @Published var bookProgress: [String: (chapter: Int, percent: Int)] = [:]
+    @Published var bookProgress: [String: BookProgress] = [:]
     @Published var prefs: UserPrefs
 
     @Published var activeCollection: String = "prasthana"
@@ -263,10 +263,11 @@ final class AppModel: ObservableObject {
         // A verse is one entry, so its ordinal is the fraction read.
         if let flat = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex), !flatEntries.isEmpty {
             let percent = max(1, min(100, ((flat + 1) * 100) / flatEntries.count))
+            let heading = flatEntries[flat].entry.heading
             let known = bookProgress[book.id]
-            if known?.percent != percent {
-                db.saveBookProgress(book.id, chapter: chapter, percent: percent)
-                bookProgress[book.id] = (chapter, percent)
+            if known?.percent != percent || known?.heading != heading {
+                db.saveBookProgress(book.id, chapter: chapter, percent: percent, heading: heading)
+                bookProgress[book.id] = BookProgress(chapter: chapter, percent: percent, heading: heading)
             }
         }
     }
