@@ -1428,7 +1428,12 @@ struct EntryRowView: View {
 
     @ViewBuilder
     private func cellView(_ cell: RowCell) -> some View {
-        if cell.layer == .moola {
+        if cell.layer == .blank {
+            // The column whose pieces are spent: it keeps its room, so the
+            // other column's later pieces stay in their own column.
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if cell.layer == .moola {
             // The verse's own words stand in the card itself, not in a box,
             // and its last piece closes them with the card's rule.
             VStack(alignment: .leading, spacing: 10) {
@@ -1468,11 +1473,10 @@ struct EntryRowView: View {
         .padding(.horizontal, 14)
         .padding(.top, cell.piece == 0 ? 14 : lineSpacing + 6)
         .padding(.bottom, cell.piece == cell.pieces - 1 ? 14 : 0)
-        // The piece fills its row to the bottom as well as across, so the
-        // pieces of one box stand joined where a row is taller than this
-        // piece — a bhāṣya beside a longer ṭīkā — and the two columns keep
-        // one grid instead of drifting apart row by row.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The box is as tall as its own text: two columns of unequal length
+        // stand side by side with the shorter one ending where it ends, not
+        // stretched down to the taller one's foot as an empty frame.
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(bhashya ? pal.bhashyaBg : pal.bg, in: boxShape(cell))
         .overlay(
             CardEdgeBorder(radius: 12, first: cell.piece == 0, last: cell.piece == cell.pieces - 1)

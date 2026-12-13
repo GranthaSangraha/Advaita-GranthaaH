@@ -14,6 +14,9 @@ enum RowLayer: Equatable {
     case moola
     case bhashya
     case teeka
+    /// A column whose pieces are spent: it keeps its room in the row, so the
+    /// other column's later pieces never slide into its place.
+    case blank
 }
 
 /// One column of a row: a piece of one text of a verse, where it sits in that
@@ -423,22 +426,20 @@ final class AppModel: ObservableObject {
                          newParagraph: cut.opensParagraph)]
             }
             if sideBySide && !bhashya.isEmpty && !teeka.isEmpty {
-                // The bhāṣya and the ṭīkā stay side by side: one row per
-                // piece of whichever of the two runs on longer.
-                for piece in 0..<max(bhashya.count, teeka.count) {
-                    var cells: [RowCell] = []
-                    if piece < bhashya.count {
-                        let cut = bhashya[piece]
-                        cells.append(RowCell(layer: .bhashya, text: cut.text, piece: piece,
-                                             pieces: bhashya.count, newParagraph: cut.opensParagraph))
-                    }
-                    if piece < teeka.count {
-                        let cut = teeka[piece]
-                        cells.append(RowCell(layer: .teeka, text: cut.text, piece: piece,
-                                             pieces: teeka.count, newParagraph: cut.opensParagraph))
-                    }
-                    columns.append(cells)
-                }
+                // The bhāṣya and the ṭīkā stand in two columns, and each
+                // column flows on its own: the whole of one layer is one cell,
+                // so the ṭīkā's continuation never waits under the bhāṣya's
+                // longer piece, and neither box carries the other's empty
+                // room — a piece of each, row by row, left the space between
+                // them as tall as the taller piece beside it.
+                let bhashyaText = bhashya.map(\.text).joined(separator: "\n\n")
+                let teekaText = teeka.map(\.text).joined(separator: "\n\n")
+                columns.append([
+                    RowCell(layer: .bhashya, text: bhashyaText, piece: 0, pieces: 1,
+                            newParagraph: false),
+                    RowCell(layer: .teeka, text: teekaText, piece: 0, pieces: 1,
+                            newParagraph: false),
+                ])
             } else {
                 columns += bhashya.enumerated().map { piece, cut in
                     [RowCell(layer: .bhashya, text: cut.text, piece: piece, pieces: bhashya.count,
