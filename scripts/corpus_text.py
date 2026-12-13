@@ -16,11 +16,19 @@ checked over all 40 texts, no commentary block is wrapped prose — 38,668 block
 end every line with punctuation, and the rest are verses whose pādas continue
 into the next line without one.
 
+The one break that is not a line is the one a gloss takes: the source ends its
+line right after a dash, and the word after the dash opens the next line — 38 of
+the 38 dashes in बृहदारण्यक 1.1's आनन्दगिरीटीका. That break is a space, so the
+gloss wraps with the rest of its sentence rather than standing alone on a short
+line with the line behind it empty. The edition's long dash is a small hyphen.
+
 The rules themselves:
 
 1. a verse number is one unit: ``॥ १ ॥`` becomes ``॥१॥``;
-2. no space at all before ``,`` ``;`` ``|``;
-3. one **non-breaking** space between a word and a following daṇḍa (``।`` /
+2. the line break after a gloss's dash is a space, and the dash a hyphen
+   (``—\\n`` becomes ``- ``);
+3. no space at all before ``,`` ``;`` ``|``;
+4. one **non-breaking** space between a word and a following daṇḍa (``।`` /
    ``॥``). The space is kept — it is how the corpus is set — but it cannot be a
    line-break opportunity, so a line can never begin with a bare daṇḍa.
 """
@@ -30,6 +38,9 @@ NBSP = "\u00A0"
 VERSE_NUMBER = re.compile(r"॥[ \u00A0]*([०-९0-9](?:[\u200C\u200D]?[०-९0-9])*)[ \u00A0]*॥")
 SPACE_AFTER_DANDA_NUMBER = re.compile(r"([।॥])[ \u00A0]+(?=[०-९0-9])")
 SPACE_BEFORE_WESTERN = re.compile(r"[ \u00A0]+(?=[,;|])")
+# A gloss's dash: the break after it is a space, and the dash a small hyphen.
+GLOSS_DASH_BREAK = re.compile(r"[ \u00A0]*[\u2014\u2013][ \u00A0]*\n[ \u00A0]*")
+GLOSS_DASH = re.compile(r"[ \u00A0]*[\u2014\u2013][ \u00A0]*")
 DANDA = "।॥"
 # The fields that hold a ṭīkā per key.
 PROSE_MAP_FIELDS = {"teekas"}
@@ -39,15 +50,21 @@ COUNT_KEYS = (
     "spaces removed after a daṇḍa before a number",
     "spaces removed before , ; |",
     "daṇḍa spaces made non-breaking",
+    "line breaks after a gloss's dash joined",
+    "gloss dashes made hyphens",
 )
 
 counts = {key: 0 for key in COUNT_KEYS}
 
 
 def tighten(text: str) -> str:
-    """Verse numbers, western punctuation and the non-breaking daṇḍa space."""
+    """Verse numbers, the gloss's dash, western punctuation, the daṇḍa space."""
     text, added = VERSE_NUMBER.subn(r"॥\1॥", text)
     counts["verse numbers tightened"] += added
+    text, added = GLOSS_DASH_BREAK.subn("- ", text)
+    counts["line breaks after a gloss's dash joined"] += added
+    text, added = GLOSS_DASH.subn("- ", text)
+    counts["gloss dashes made hyphens"] += added
     text, added = SPACE_AFTER_DANDA_NUMBER.subn(r"\1", text)
     counts["spaces removed after a daṇḍa before a number"] += added
     text, added = SPACE_BEFORE_WESTERN.subn("", text)
