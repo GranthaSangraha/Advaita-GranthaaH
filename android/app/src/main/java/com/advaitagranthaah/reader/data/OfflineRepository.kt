@@ -178,17 +178,12 @@ class OfflineRepository(private val context: Context) {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
         val hits = ArrayList<GlobalSearchHit>()
-        // Every book the search opens, so its text can be let go again: the
-        // cache kept all forty, and one whole-grantha search left the whole
-        // corpus in memory — the app was killed a moment later.
-        val opened = ArrayList<String>()
         for (item in catalog) {
             // Typing one more letter starts the next search: the one before it
             // must stop, or several scans of the whole corpus run at once and
             // the app dies for it.
             if (!stillWanted()) return emptyList()
             val book = loadBook(item.file) ?: continue
-            opened.add(item.file)
             val teekaNames = book.teekaOptions.associate { it.id to it.nameSa }
             // A word like *brahma* matches thousands of verses in one grantha
             // alone, and every row holds the whole verse it was found in: the
@@ -224,8 +219,12 @@ class OfflineRepository(private val context: Context) {
                     if (rowsHere >= SEARCH_ROWS_PER_BOOK) break@thisBook
                 }
             }
+            // Let go of the book before the next one is opened: letting them
+            // go only at the end meant all forty stood in memory together
+            // while the search ran — the peak was the whole corpus, and the
+            // app was killed for it.
+            bookCache.remove(item.file)
         }
-        for (file in opened) bookCache.remove(file)
         return hits
     }
 
