@@ -91,9 +91,7 @@ private data class VerseSearchHit(
 )
 
 /** The verses of one grantha, for a search that was widened to all of them. */
-private class GranthaSearchGroup(val item: CatalogItem) {
-    val verses = ArrayList<VerseSearchHit>()
-}
+private data class GranthaSearchGroup(val item: CatalogItem, val verses: List<VerseSearchHit>)
 
 private data class FlatEntry(val chapterNumber: Int, val entry: VerseEntry)
 
@@ -392,12 +390,12 @@ fun ReaderScreen(
         foundSnippetEntryId = wantedId
     }
     var searchAllGranthas by remember { mutableStateOf(false) }
-    var otherHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
-    var isSearchingOther by remember { mutableStateOf(false) }
 
     // A pause while the query is being typed, so a whole-grantha search is not
     // repeated for every letter.
     var settledQuery by remember { mutableStateOf("") }
+    var otherHits by remember(settledQuery) { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
+    var isSearchingOther by remember(searchAllGranthas, settledQuery) { mutableStateOf(false) }
     LaunchedEffect(searchQuery) {
         if (searchQuery.isNotEmpty()) delay(140)
         settledQuery = searchQuery
@@ -432,18 +430,22 @@ fun ReaderScreen(
         }
     }
 
-    val otherSearch = remember(otherHits, settledQuery) {
-        val groups = ArrayList<GranthaSearchGroup>()
-        for (hit in otherHits) {
-            val matches = verseMatches(hit.entry, settledQuery, "भाष्यम्", emptyMap())
-            if (matches.isEmpty()) continue
-            val group = groups.firstOrNull { it.item.id == hit.catalogItem.id }
-                ?: GranthaSearchGroup(hit.catalogItem).also { groups.add(it) }
-            group.verses.add(
-                VerseSearchHit(hit.chapterNumber, hit.chapterTitleSa, hit.entry, matches)
-            )
+    val otherSearch = remember(otherHits) {
+        otherHits.groupBy { it.catalogItem.id }.values.map { hitsInBook ->
+            // The repository returns one hit per occurrence, but the list key
+            // identifies a verse. Keep one card per verse and use each snippet
+            // already found by the search rather than scanning that verse again.
+            val verses = hitsInBook.groupBy { it.chapterNumber to it.entry.id }.values.map { hitsInVerse ->
+                val first = hitsInVerse.first()
+                VerseSearchHit(
+                    first.chapterNumber,
+                    first.chapterTitleSa,
+                    first.entry,
+                    hitsInVerse.map { VerseMatch(it.layerSa, it.layerEn, it.snippet, it.layerId) }
+                )
+            }
+            GranthaSearchGroup(hitsInBook.first().catalogItem, verses)
         }
-        groups
     }
     val bookVerses = bookSearch.size
     val bookMatches = bookSearch.sumOf { it.matches.size }

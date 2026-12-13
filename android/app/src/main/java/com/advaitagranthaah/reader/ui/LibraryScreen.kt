@@ -2,7 +2,10 @@ package com.advaitagranthaah.reader.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
 import com.advaitagranthaah.reader.data.BookProgress
+import com.advaitagranthaah.reader.data.CrashReport
 import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
@@ -54,7 +58,10 @@ import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.GlobalSearchHit
 import com.advaitagranthaah.reader.model.ReadingTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The four collection tabs, first tab is the whole library. */
 private data class CollectionTab(val id: String, val titleSa: String, val titleEn: String)
@@ -134,6 +141,28 @@ fun LibraryScreen(
     val lang = uiLanguage
     val context = LocalContext.current
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val crashReportEnabled = CrashReport.isEnabled(context)
+    val exportScope = rememberCoroutineScope()
+    val exportCrashReport = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) exportScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    val report = CrashReport.text(context)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(report.toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            val message = if (saved) t(lang, "दोषविवरणं रक्षितम्", "Crash report saved")
+                else t(lang, "दोषविवरणं रक्षितुं न शक्तम्", "Could not save crash report")
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var collection by rememberSaveable { mutableStateOf("all") }
     var categoryFilter by rememberSaveable { mutableStateOf("all") }
@@ -314,6 +343,15 @@ fun LibraryScreen(
                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                 onClick = { showOverflow = false; showAbout = true }
                             )
+                            if (crashReportEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(t(lang, "दोषविवरणं रक्षतु", "Save crash report")) },
+                                    onClick = {
+                                        showOverflow = false
+                                        exportCrashReport.launch("AdvaitaGranthaaH-crash.txt")
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(t(lang, "जालस्थानम्", "Website")) },
                                 leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
