@@ -129,6 +129,25 @@ enum PaneLabels {
         return section ?? chapter
     }
 
+    /// The number a verse's heading carries — the last number it holds, as a
+    /// sūtra or a mantra is labelled ("… • सूत्रम् १२" → १२, "… (२)" → २) —
+    /// and nil for a heading that carries none (a section's opening, or a
+    /// topic's first paragraph).
+    static func verseNumber(of heading: String) -> String? {
+        var number: String?
+        var current = ""
+        for scalar in heading.unicodeScalars {
+            if devaDigits.contains(scalar) {
+                current.unicodeScalars.append(scalar)
+            } else if !current.isEmpty {
+                number = current
+                current = ""
+            }
+        }
+        if !current.isEmpty { number = current }
+        return number
+    }
+
     /// The number a section's name is known by: the ordinal it opens with
     /// ("प्रथमः पादः" → १) or the number it holds ("१. गुरुनमस्कारः" → १) —
     /// and nil for a section that is only introduced ("प्रास्ताविकम्"), whose

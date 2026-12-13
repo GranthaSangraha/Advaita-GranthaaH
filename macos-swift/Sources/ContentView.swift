@@ -664,6 +664,10 @@ struct ReaderView: View {
             ? PaneLabels.sectionLetter(model.padas, bookId: book.id)
             : nil
         let items = visibleToc
+        // The section's own opening is the section box above, not a box of
+        // its own; the grid is the verses after it, each named by its own
+        // number — a verse without one is a dot.
+        let gridItems = items.filter { $0.subSection.isEmpty || $0.heading != $0.subSection }
         let verseLetter = PaneLabels.verseLetter(
             items.map(\.heading),
             section: sectionLetter,
@@ -701,7 +705,7 @@ struct ReaderView: View {
 
             Divider().background(pal.border).padding(.top, 6)
 
-            verseGrid(items: items, letter: verseLetter, sectionName: sectionName)
+            verseGrid(items: gridItems, letter: verseLetter, sectionName: sectionName)
 
             if let active = items.first(where: { $0.entryIndex == model.activeEntryIndex }) ?? items.first {
                 caption(active)
@@ -740,7 +744,8 @@ struct ReaderView: View {
                     Section {
                         LazyVGrid(columns: verseColumns, alignment: .leading, spacing: 4) {
                             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                                numberBox(num(index + 1), active: item.entryIndex == model.activeEntryIndex,
+                                numberBox(PaneLabels.verseNumber(of: item.heading) ?? "·",
+                                          active: item.entryIndex == model.activeEntryIndex,
                                           help: item.heading) {
                                     if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum,
                                                                   entryIndex: item.entryIndex) {
