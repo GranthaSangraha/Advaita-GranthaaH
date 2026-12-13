@@ -89,6 +89,20 @@ public sealed class AppState : INotifyPropertyChanged
         set { if (_showToc != value) { _showToc = value; OnPropertyChanged(); } }
     }
 
+    private double _paneWidth = 280;
+    /// <summary>How wide the contents pane is, dragged by the rule between it
+    /// and the page. Kept for the session, as the page's place is.</summary>
+    public double PaneWidth
+    {
+        get => _paneWidth;
+        set { if (Math.Abs(_paneWidth - value) > 0.01) { _paneWidth = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>Keeps the pane within a width the page still has room beside:
+    /// narrower than its boxes cannot be read, wider leaves too few words a
+    /// line on a small screen.</summary>
+    public void SetPaneWidth(double width) => PaneWidth = Math.Clamp(width, 200, 560);
+
     private bool _sideBySide = true;
     public bool SideBySide
     {
