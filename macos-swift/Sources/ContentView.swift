@@ -652,15 +652,191 @@ struct ReaderView: View {
         )
     }
 
-    /// Keep the item being read in the contents pane, so the pane follows the
-    /// page as it scrolls. A pāda's list is another list: the verse may not be
-    /// in it yet at the moment the pāda changes, and the pane then starts at
-    /// its first item — which is where reading is anyway.
-    private func followToc(_ proxy: ScrollViewProxy) {
-        if visibleToc.contains(where: { $0.entryIndex == model.activeEntryIndex }) {
-            proxy.scrollTo(model.activeEntryIndex, anchor: .center)
-        } else if let first = visibleToc.first {
-            proxy.scrollTo(first.entryIndex, anchor: .top)
+    /// The contents pane: every level is the grantha's own unit as a letter at
+    /// the left, and the numbers it holds as little boxes — so a chapter, a
+    /// section and a verse are a few boxes instead of full-size words that
+    /// scroll, and the letter of each level stays where it is while its
+    /// numbers scroll under it.
+    private func contentsPane(book: BookSummary) -> some View {
+        let chapterUnit = SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0
+        let chapterLetter = PaneLabels.letter(of: chapterUnit)
+        let sectionLetter = model.padas.count > 1
+            ? PaneLabels.sectionLetter(model.padas, bookId: book.id)
+            : nil
+        let items = visibleToc
+        let verseLetter = PaneLabels.verseLetter(
+            items.map(\.heading),
+            section: sectionLetter,
+            chapter: chapterLetter
+        )
+        let sectionName = items.first?.subSection ?? ""
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(t("विषयसूची", "Contents"))
+                .font(devaFont(12.5, weight: .bold))
+                .foregroundColor(pal.accent)
+                .padding(.horizontal, 12)
+                .padding(.top, 11)
+                .padding(.bottom, 7)
+
+            // The chapters: the unit's letter, one box per chapter.
+            unitRow(letter: chapterLetter) {
+                ForEach(model.chapters) { ch in
+                    numberBox(num(ch.number), active: ch.number == model.activeChapterNum,
+                              help: ch.titleSa) { model.selectChapter(ch.number) }
+                }
+            }
+
+            // The sections of the chapter — a pāda, a brāhmaṇa, a khaṇḍa — as
+            // the grantha itself names them.
+            if let sectionLetter, model.padas.count > 1 {
+                unitRow(letter: sectionLetter) {
+                    ForEach(Array(model.padas.enumerated()), id: \.offset) { _, pada in
+                        numberBox(PaneLabels.number(of: pada) ?? "·",
+                                  active: pada == model.activePada,
+                                  help: pada) { model.selectPada(pada) }
+                    }
+                }
+            }
+
+            Divider().background(pal.border).padding(.top, 6)
+
+            verseGrid(items: items, letter: verseLetter, sectionName: sectionName)
+
+            if let active = items.first(where: { $0.entryIndex == model.activeEntryIndex }) ?? items.first {
+                caption(active)
+            }
+        }
+        .frame(width: 280)
+        .background(pal.card)
+        .overlay(Rectangle().frame(width: 1).foregroundColor(pal.border), alignment: .trailing)
+    }
+
+    /// One level of the pane: its letter pinned at the left, and its numbers
+    /// in one scrolling line beside it — the letter never scrolls away.
+    private func unitRow<Boxes: View>(letter: String, @ViewBuilder boxes: () -> Boxes) -> some View {
+        HStack(spacing: 7) {
+            Text(letter)
+                .font(devaFont(12.5, weight: .bold))
+                .foregroundColor(pal.accent)
+                .lineLimit(1)
+                .frame(width: 24)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) { boxes() }
+                    .padding(.vertical, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+    }
+
+    /// The verses of the section being read: their letter as a sub-head above
+    /// a grid of numbers — the numbers scroll, the letter stays.
+    private func verseGrid(items: [TocItem], letter: String, sectionName: String) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        LazyVGrid(columns: verseColumns, alignment: .leading, spacing: 4) {
+                            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                                numberBox(num(index + 1), active: item.entryIndex == model.activeEntryIndex,
+                                          help: item.heading) {
+                                    if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum,
+                                                                  entryIndex: item.entryIndex) {
+                                        model.selectRow(row)
+                                    }
+                                }
+                                .id(index)
+                            }
+                        }
+                        .padding(.leading, 31)
+                    } header: {
+                        HStack(spacing: 7) {
+                            Text(letter)
+                                .font(devaFont(12.5, weight: .bold))
+                                .foregroundColor(pal.accent)
+                                .frame(width: 24)
+                            if !sectionName.isEmpty {
+                                Text(sectionName)
+                                    .font(devaFont(11.5))
+                                    .foregroundColor(pal.muted)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                        .background(pal.card)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+            }
+            .onAppear { followToc(proxy, items: items) }
+            .onChange(of: model.activeEntryIndex) { _ in followToc(proxy, items: items) }
+        }
+    }
+
+    /// Eight numbers to a line, each a square of its own size — a flexible
+    /// column would shrink a box to the width of its number.
+    private var verseColumns: [GridItem] {
+        Array(repeating: GridItem(.fixed(24), spacing: 4), count: 8)
+    }
+
+    /// One number of the pane: a little box, filled when it is the one being
+    /// read.
+    private func numberBox(_ label: String, active: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(devaFont(11.5, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 24, height: 24)
+                .background(active ? pal.accentFill : pal.bg)
+                .foregroundColor(active ? .white : pal.text)
+                .cornerRadius(6)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(active ? pal.accent : pal.border, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    /// The verse being read, named under its grid — the one place the pane
+    /// keeps words rather than numbers.
+    private func caption(_ item: TocItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !item.adhikarana.isEmpty {
+                Text(item.adhikarana)
+                    .font(devaFont(11, weight: .bold))
+                    .foregroundColor(pal.accent)
+                    .lineLimit(1)
+            }
+            Text(item.heading.isEmpty ? item.entryId : item.heading)
+                .font(devaFont(12.5, weight: .bold))
+                .foregroundColor(pal.text)
+                .lineLimit(1)
+            if !item.moolaPreview.isEmpty {
+                Text(item.moolaPreview)
+                    .font(devaFont(11.5))
+                    .foregroundColor(pal.muted)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(pal.card)
+        .overlay(Rectangle().frame(height: 1).foregroundColor(pal.border), alignment: .top)
+    }
+
+    /// Keep the box being read in the grid, so the pane follows the page.
+    private func followToc(_ proxy: ScrollViewProxy, items: [TocItem]) {
+        if let index = items.firstIndex(where: { $0.entryIndex == model.activeEntryIndex }) {
+            proxy.scrollTo(index, anchor: .center)
         }
     }
 
@@ -821,119 +997,10 @@ struct ReaderView: View {
             .overlay(Rectangle().frame(height: 1).foregroundColor(pal.border), alignment: .bottom)
 
             HStack(spacing: 0) {
-                // Left TOC Pane with Chapter + Pada + Adhikarana + Sutra/Mantra
+                // Left contents pane: a letter for every level of the
+                // grantha, and its numbers in little boxes.
                 if model.showToc {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(t("विषयसूची", "Contents"))
-                            .font(uiFont(13, weight: .bold))
-                            .foregroundColor(pal.accent)
-
-                        // Chapter Pills
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(model.chapters) { ch in
-                                    let active = ch.number == model.activeChapterNum
-                                    Button {
-                                        model.selectChapter(ch.number)
-                                    } label: {
-                                        Text(num(ch.number))
-                                            .font(uiFont(13, weight: .bold))
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 4)
-                                            .background(active ? pal.accentSoft : pal.bg)
-                                            .foregroundColor(active ? pal.accent : pal.muted)
-                                            .cornerRadius(6)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 6)
-                                                    .stroke(active ? pal.accent : pal.border, lineWidth: 1)
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-
-                        // Pada / Sub-section Pills (e.g. Brahma Sutras)
-                        if model.padas.count > 1 {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(model.padas, id: \.self) { pada in
-                                        let active = pada == model.activePada
-                                        Button {
-                                            model.selectPada(pada)
-                                        } label: {
-                                            Text(pada)
-                                                .font(devaFont(11.5, weight: .semibold))
-                                                .padding(.horizontal, 9)
-                                                .padding(.vertical, 4)
-                                                .background(active ? pal.accentFill : pal.bg)
-                                                .foregroundColor(active ? .white : pal.text)
-                                                .cornerRadius(999)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 999)
-                                                        .stroke(active ? pal.accent : pal.border, lineWidth: 1)
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-
-                        Divider().background(pal.border)
-
-                        // Adhikarana + Sutra/Mantra List — the pane follows
-                        // the page: the item being read is kept in view, and a
-                        // pāda's list starts at its own first item.
-                        ScrollViewReader { tocProxy in
-                            ScrollView {
-                                LazyVStack(spacing: 6) {
-                                    ForEach(visibleToc) { item in
-                                        let active = item.entryIndex == model.activeEntryIndex
-                                        Button {
-                                            if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
-                                                model.selectRow(row)
-                                            }
-                                        } label: {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                if !item.adhikarana.isEmpty {
-                                                    Text(item.adhikarana)
-                                                        .font(devaFont(11.5, weight: .bold))
-                                                        .foregroundColor(pal.accent)
-                                                }
-                                                Text(item.heading.isEmpty ? item.entryId : item.heading)
-                                                    .font(devaFont(13.5, weight: .semibold))
-                                                    .foregroundColor(pal.text)
-                                                if !item.moolaPreview.isEmpty {
-                                                    Text(item.moolaPreview)
-                                                        .font(devaFont(12))
-                                                        .foregroundColor(pal.muted)
-                                                        .lineLimit(1)
-                                                }
-                                            }
-                                            .padding(9)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .background(active ? pal.accentSoft : pal.bg)
-                                            .cornerRadius(8)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(active ? pal.accent : pal.border, lineWidth: 1)
-                                            )
-                                        }
-                                        .buttonStyle(.plain)
-                                        .id(item.entryIndex)
-                                    }
-                                }
-                            }
-                            .onAppear { followToc(tocProxy) }
-                            .onChange(of: model.activeEntryIndex) { _ in followToc(tocProxy) }
-                            .onChange(of: model.activePada) { _ in followToc(tocProxy) }
-                        }
-                    }
-                    .padding(10)
-                    .frame(width: 280)
-                    .background(pal.card)
-                    .overlay(Rectangle().frame(width: 1).foregroundColor(pal.border), alignment: .trailing)
+                    contentsPane(book: book)
                 }
 
                 // Right Reader Workspace
