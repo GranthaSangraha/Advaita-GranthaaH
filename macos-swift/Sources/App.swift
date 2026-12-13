@@ -126,12 +126,6 @@ final class AppModel: ObservableObject {
     private var isOpening = false
 
     @Published var showToc: Bool = true
-    /// How wide the contents pane is, dragged by the rule between it and the
-    /// page: a reader sets it once and it stays for the session.
-    @Published var paneWidth: Double = 280
-    /// The width the pane had when the rule was taken hold of, so a drag moves
-    /// it from there rather than from what the drag itself has made of it.
-    var paneDragStart: Double?
     @Published var sideBySide: Bool = true { didSet { rebuildRowsIfOpen() } }
     @Published var showMoola: Bool = true { didSet { rebuildRowsIfOpen() } }
     @Published var showBhashya: Bool = true { didSet { rebuildRowsIfOpen() } }
@@ -207,13 +201,6 @@ final class AppModel: ObservableObject {
 
     func savePrefs() {
         db.savePrefs(prefs)
-    }
-
-    /// Keeps the contents pane within a width the page still has room beside:
-    /// narrower than its boxes cannot be read, wider than this leaves two or
-    /// three words a line on a small screen.
-    func setPaneWidth(_ width: Double) {
-        paneWidth = min(max(width, 200), 560)
     }
 
     /// The page's face: the bundled serif, or the device's own Devanagari.
