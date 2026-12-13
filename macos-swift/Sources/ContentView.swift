@@ -1458,17 +1458,25 @@ struct EntryRowView: View {
     /// sides on each — so the pieces draw one box.
     private func boxCell(_ cell: RowCell) -> some View {
         let bhashya = cell.layer == .bhashya
+        // One paragraph of the text: a blank line in the corpus is the gap the
+        // design draws between paragraphs, so it is drawn as that gap — the
+        // line spacing and a little more — rather than as a whole empty line,
+        // which set the ṭīkā's every sentence a line apart.
+        let paragraphs = cell.text.components(separatedBy: "\n\n").filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 6) {
             if cell.piece == 0 {
                 Text("॥ \(bhashya ? book.proseLabelSa : teekaName) ॥")
                     .font(devaFont(13, weight: .bold))
                     .foregroundColor(pal.accent)
             }
-            marked(cell.text, query: model.searchQuery, pal: pal)
-                .font(devaFont(fontSize))
-                .lineSpacing(lineSpacing)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
+                marked(paragraph, query: model.searchQuery, pal: pal)
+                    .font(devaFont(fontSize))
+                    .lineSpacing(lineSpacing)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, index == 0 ? 0 : lineSpacing + 6)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, cell.piece == 0 ? 14 : lineSpacing + 6)
