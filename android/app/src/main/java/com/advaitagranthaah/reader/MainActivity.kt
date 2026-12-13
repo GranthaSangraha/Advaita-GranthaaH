@@ -29,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.advaitagranthaah.reader.data.BookProgress
+import com.advaitagranthaah.reader.data.CrashReport
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReport.install(applicationContext)
         val repo = OfflineRepository(applicationContext)
 
         // Paint the window with the saved page colour before Compose's first
