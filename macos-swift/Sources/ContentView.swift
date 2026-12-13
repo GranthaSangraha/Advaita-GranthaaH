@@ -736,17 +736,20 @@ struct ReaderView: View {
         }
         .frame(width: model.paneWidth)
         .background(pal.card)
+        .overlay(alignment: .trailing) { paneRule }
     }
 
     /// The rule between the contents and the page: dragged sideways to widen
     /// or narrow the pane. It is drawn as the pane's own edge — one line in
-    /// the middle of a strip wide enough to take hold of, so the two columns
-    /// keep one seam and the strip answers the pointer over it.
+    /// the middle of a strip wide enough to take hold of — and it lies over
+    /// the seam rather than beside it, so widening the pane never narrows the
+    /// page: the two columns the page draws keep the room they had.
     private var paneRule: some View {
         ZStack {
             Rectangle().fill(pal.border).frame(width: 1)
         }
         .frame(width: 9)
+        .offset(x: 4)
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
@@ -1133,7 +1136,6 @@ struct ReaderView: View {
                 // grantha, and its numbers in little boxes.
                 if model.showToc {
                     contentsPane(book: book)
-                    paneRule
                 }
 
                 // Right Reader Workspace
