@@ -355,6 +355,27 @@ public sealed class AppState : INotifyPropertyChanged
         SaveBookProgress(row.ChapterNumber, flatIndex, FlatEntries.Count, label, row.Entry.EntryId);
     }
 
+    /// <summary>Writes how far the book has been read — the chapter and the
+    /// whole percentage — so the library's bar and the card's line say where
+    /// reading stopped without reopening the grantha.</summary>
+    private void SaveBookProgress(int chapter, int flatIndex, int total, string label, string entryId)
+    {
+        if (ActiveBook is null) return;
+        var percent = total == 0 ? 0 : ((flatIndex + 1) * 100) / total;
+        Db.SaveBookProgress(ActiveBook.Id, chapter, percent, label, entryId);
+        BookProgress = new Dictionary<string, BookProgress>(BookProgress)
+        {
+            [ActiveBook.Id] = new BookProgress
+            {
+                Chapter = chapter,
+                Percent = percent,
+                Heading = label,
+                EntryId = entryId
+            }
+        };
+        OnPropertyChanged(nameof(BookProgress));
+    }
+
     /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>
     public void SelectEntry(int idx)
     {

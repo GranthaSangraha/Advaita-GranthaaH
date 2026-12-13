@@ -84,14 +84,14 @@ public sealed class AppDatabase : IDisposable
                     entry_index INTEGER NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS book_progress (
-                book_id TEXT PRIMARY KEY,
-                chapter_number INTEGER NOT NULL DEFAULT 1,
-                percent INTEGER NOT NULL DEFAULT 0,
-                heading TEXT NOT NULL DEFAULT '',
-                entry_id TEXT NOT NULL DEFAULT '',
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE TABLE IF NOT EXISTS prefs (
+                    book_id TEXT PRIMARY KEY,
+                    chapter_number INTEGER NOT NULL DEFAULT 1,
+                    percent INTEGER NOT NULL DEFAULT 0,
+                    heading TEXT NOT NULL DEFAULT '',
+                    entry_id TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS prefs (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     theme_mode TEXT NOT NULL DEFAULT 'system',
                     sepia_warmth REAL NOT NULL DEFAULT 0.5,

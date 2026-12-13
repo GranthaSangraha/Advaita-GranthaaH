@@ -81,5 +81,5 @@ public sealed class UserPrefs
     public string UiLanguage { get; set; } = "sa"; // "sa" | "en"
     /// <summary>The page is set in the bundled Noto Serif Devanagari unless
     /// this is off, in which case it is set in the device's own face.</summary>
-    public bool GranthaFont { get; set; } = true
+    public bool GranthaFont { get; set; } = true;
 }
