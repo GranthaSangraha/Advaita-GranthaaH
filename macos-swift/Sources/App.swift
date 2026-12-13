@@ -426,16 +426,14 @@ final class AppModel: ObservableObject {
                          newParagraph: cut.opensParagraph)]
             }
             if sideBySide && !bhashya.isEmpty && !teeka.isEmpty {
-                // The bhāṣya and the ṭīkā stand in two columns, and each
-                // column flows on its own: the whole of one layer is one cell,
-                // so the ṭīkā's continuation never waits under the bhāṣya's
-                // longer piece, and neither box carries the other's empty
-                // room — a piece of each, row by row, left the space between
-                // them as tall as the taller piece beside it.
-                let bhashyaText = bhashya.map(\.text).joined(separator: "\n\n")
-                let teekaText = teeka.map(\.text).joined(separator: "\n\n")
+                // Each column is the layer's own text, one cell per layer.
+                // The chunks are cut for the stacked page, where each piece is
+                // drawn on its own; a piece joined to its neighbour put a
+                // paragraph's gap between two cuts of the *same* paragraph —
+                // a blank line after every few words, and the word after an
+                // em dash alone on its line.
                 columns.append([
-                    RowCell(layer: .bhashya, text: bhashyaText, piece: 0, pieces: 1,
+                    RowCell(layer: .bhashya, text: entry.bhashya, piece: 0, pieces: 1,
                             newParagraph: false),
                     RowCell(layer: .teeka, text: teekaText, piece: 0, pieces: 1,
                             newParagraph: false),
