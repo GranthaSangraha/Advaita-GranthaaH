@@ -64,6 +64,7 @@ public partial class MainWindow : Window
     private List<object> _readerItems = [];
     private List<TocItem> _tocItems = [];
     private Border? _tocPane;
+    private Border? _tocRule;
     private Border? _teekaBar;
     private Button? _tocToggleBtn;
     private Button? _moolaToggleBtn;
@@ -1628,6 +1629,10 @@ public partial class MainWindow : Window
             {
                 _tocPane.Visibility = _state.ShowToc ? Visibility.Visible : Visibility.Collapsed;
             }
+            if (_tocRule is not null)
+            {
+                _tocRule.Visibility = _state.ShowToc ? Visibility.Visible : Visibility.Collapsed;
+            }
         };
         _readerPaletteUpdaters.Add(p =>
         {
@@ -2038,7 +2043,7 @@ public partial class MainWindow : Window
 
         _tocPane = new Border
         {
-            Width = 280,
+            Width = _state.PaneWidth,
             Background = pal.Card,
             BorderBrush = pal.Border,
             BorderThickness = new Thickness(0, 0, 1, 0),
@@ -2056,6 +2061,51 @@ public partial class MainWindow : Window
         });
         DockPanel.SetDock(_tocPane, Dock.Left);
         root.Children.Add(_tocPane);
+
+        // The rule between the contents and the page: dragged sideways to widen
+        // or narrow the pane. It is the pane's own edge — one line in the
+        // middle of a strip wide enough to take hold of — so the two columns
+        // keep one seam and the strip answers the pointer over it.
+        var seam = new Border
+        {
+            Width = 1,
+            Background = pal.Border,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _tocRule = new Border
+        {
+            Width = 9,
+            Background = Brushes.Transparent,
+            Cursor = Cursors.SizeWE,
+            ToolTip = L.T("विषयसूची विस्तारः", "Drag to resize the contents"),
+            Visibility = _state.ShowToc ? Visibility.Visible : Visibility.Collapsed,
+            Child = seam
+        };
+        _readerPaletteUpdaters.Add(p => seam.Background = p.Border);
+        Point? ruleFrom = null;
+        double ruleWidth = 0;
+        _tocRule.MouseLeftButtonDown += (_, e) =>
+        {
+            ruleFrom = e.GetPosition(root);
+            ruleWidth = _state.PaneWidth;
+            _tocRule.CaptureMouse();
+            e.Handled = true;
+        };
+        _tocRule.MouseMove += (_, e) =>
+        {
+            if (ruleFrom is null) return;
+            var at = e.GetPosition(root);
+            _state.SetPaneWidth(ruleWidth + (at.X - ruleFrom.Value.X));
+            if (_tocPane is not null) _tocPane.Width = _state.PaneWidth;
+        };
+        _tocRule.MouseLeftButtonUp += (_, e) =>
+        {
+            ruleFrom = null;
+            _tocRule.ReleaseMouseCapture();
+            e.Handled = true;
+        };
+        DockPanel.SetDock(_tocRule, Dock.Left);
+        root.Children.Add(_tocRule);
 
         // Right Reader Workspace
         var workspace = new DockPanel();
