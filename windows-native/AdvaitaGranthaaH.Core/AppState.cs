@@ -155,6 +155,120 @@ public sealed class AppState : INotifyPropertyChanged
     public double SearchElapsedMs { get; private set; }
     public IReadOnlyList<SearchHit> SearchHits { get; private set; } = [];
 
+    /// <summary>How many verses the occurrences sit in, as macOS counts it.</summary>
+    public int SearchVerseCount => SearchHits
+        .Select(h => $"{h.BookId}-{h.ChapterNumber}-{h.EntryIndex}")
+        .Distinct(StringComparer.Ordinal)
+        .Count();
+
+    /// <summary>The search is open: its window or its minimized chip.</summary>
+    private bool _searchOpen;
+    public bool SearchOpen
+    {
+        get => _searchOpen;
+        set { if (_searchOpen != value) { _searchOpen = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>The open search was put away to its chip, so the page can be
+    /// read without losing the answer.</summary>
+    private bool _searchMinimized;
+    public bool SearchMinimized
+    {
+        get => _searchMinimized;
+        set { if (_searchMinimized != value) { _searchMinimized = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>Opening the search from anywhere brings it back, even if it was
+    /// minimized; searched again if its answer was released when closed.</summary>
+    public void OpenSearch()
+    {
+        SearchMinimized = false;
+        SearchOpen = true;
+        if (SearchHits.Count == 0 && SearchQuery.Trim().Length >= 2)
+        {
+            RunSearch();
+        }
+    }
+
+    /// <summary>Close the search and release its answer. The hits are one per
+    /// occurrence and are not needed once closed; the query stays, so the
+    /// words it marked in the page stay marked.</summary>
+    public void CloseSearch()
+    {
+        SearchOpen = false;
+        SearchMinimized = false;
+        SearchHits = [];
+        OnPropertyChanged(nameof(SearchHits));
+    }
+
+    /// <summary>Opens a search hit on its own piece: shows the layer (and the
+    /// ṭīkā) the match stands in — an off layer is turned back on, as macOS
+    /// does — and names the row the piece sits in.</summary>
+    public void OpenHit(SearchHit hit, out int flatIndex)
+    {
+        if (!string.IsNullOrEmpty(hit.LayerId)) ActiveTeekaId = hit.LayerId;
+        switch (hit.LayerEn)
+        {
+            case "Moola": ShowMoola = true; break;
+            case "Bhashya": ShowBhashya = true; break;
+            case "Teeka": ShowTeeka = true; break;
+        }
+        OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
+        flatIndex = FlatIndexFor(hit.ChapterNumber, hit.EntryIndex);
+    }
+
+    /// <summary>The piece and chunk holding the hit's occurrence, as the
+    /// reader draws them (slices of at most 1600, chunks of at most 2000) —
+    /// the very chunk to centre, counted code unit by code unit.</summary>
+    public (int SliceIndex, int ChunkIndex)? HitChunk(SearchHit hit)
+    {
+        string text = hit.LayerEn switch
+        {
+            "Bhashya" => FlatEntries.Count > 0 ? EntryFor(hit)?.Bhashya ?? "" : "",
+            "Teeka" => TeekaTextFor(hit),
+            _ => EntryFor(hit)?.Moola ?? ""
+        };
+        if (string.IsNullOrEmpty(text)) return null;
+        var slices = ProseSlicer.Slice(text, 1600);
+        int seen = 0;
+        for (int s = 0; s < slices.Count; s++)
+        {
+            var sliceText = string.Join("\n\n", slices[s].Paragraphs);
+            var ranges = DevaSearch.Ranges(sliceText, SearchQuery.Trim());
+            if (hit.MatchIndex < seen + ranges.Count)
+            {
+                int occurrence = hit.MatchIndex - seen;
+                var (position, _) = ranges[occurrence];
+                int offset = 0;
+                for (int c = 0; c < slices[s].Paragraphs.Count; c++)
+                {
+                    if (position <= offset + slices[s].Paragraphs[c].Length)
+                    {
+                        return (s, c);
+                    }
+                    offset += slices[s].Paragraphs[c].Length + 2;
+                }
+                return (s, slices[s].Paragraphs.Count - 1);
+            }
+            seen += ranges.Count;
+        }
+        return null;
+    }
+
+    private EntryRecord? EntryFor(SearchHit hit)
+    {
+        if (ActiveBook?.Id != hit.BookId) return null;
+        int flat = FlatIndexFor(hit.ChapterNumber, hit.EntryIndex);
+        return flat >= 0 ? FlatEntries[flat].Entry : null;
+    }
+
+    private string TeekaTextFor(SearchHit hit)
+    {
+        var entry = EntryFor(hit);
+        if (entry is null) return "";
+        return entry.Teekas.TryGetValue(hit.LayerId, out var value) ? value : entry.Teeka;
+    }
+
     private int? _tourStep;
     public int? TourStep
     {
@@ -617,7 +731,9 @@ public sealed class AppState : INotifyPropertyChanged
     public void RunSearch()
     {
         var q = SearchQuery.Trim();
-        if (string.IsNullOrEmpty(q))
+        // Two characters, as macOS and Android ask: one letter matches nearly
+        // every verse and is not worth a scan.
+        if (q.Length < 2)
         {
             SearchHits = [];
             SearchElapsedMs = 0;
@@ -627,7 +743,7 @@ public sealed class AppState : INotifyPropertyChanged
         }
 
         string? filter = (SearchCurrentBookOnly && ActiveBook is not null) ? ActiveBook.Id : null;
-        var (ms, hits) = Db.SearchCorpus(q, filter, 40);
+        var (ms, hits) = Db.SearchCorpus(q, filter);
         SearchElapsedMs = ms;
         SearchHits = hits;
         OnPropertyChanged(nameof(SearchHits));

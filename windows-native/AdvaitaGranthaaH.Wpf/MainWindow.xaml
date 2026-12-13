@@ -12,6 +12,7 @@
               Background="Transparent"
               MouseLeftButtonDown="AaOverlay_MouseLeftButtonDown"/>
         <Grid x:Name="AaPopoverHost" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,54,16,0"/>
+        <Canvas x:Name="SearchChipHost" Visibility="Collapsed" IsHitTestVisible="True"/>
         <Grid x:Name="TourOverlayHost" Visibility="Collapsed"/>
         <Border x:Name="ToastBorder"
                 Visibility="Collapsed"

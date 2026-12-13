@@ -67,10 +67,95 @@ public sealed class CoreTests : IDisposable
         using var db = new AppDatabase(_corpusPath, _userDbPath);
         var (_, hits) = db.SearchCorpus("ब्रह्मजिज्ञासा", "brahmasutra", 10);
         Assert.NotEmpty(hits);
-        Assert.Contains(hits, h => h.SnippetText.Contains('«'));
+        Assert.All(hits, h => Assert.Contains("ब्रह्मजिज्ञासा", h.SnippetText));
 
         var (_, vsHits) = db.SearchCorpus("विष्णुर्वषट्कारो", "vishnu_sahasranama", 10);
         Assert.NotEmpty(vsHits);
+    }
+
+    [Fact]
+    public void SearchIsSubstringAndPerOccurrence()
+    {
+        using var db = new AppDatabase(_corpusPath, _userDbPath);
+        // Inside a longer word: the FTS prefix search missed this.
+        var (_, hits) = db.SearchCorpus("परब्रह्म", null, 50);
+        Assert.NotEmpty(hits);
+        Assert.All(hits, h => Assert.Contains("परब्रह्म", h.SnippetText));
+        Assert.All(hits, h => Assert.False(string.IsNullOrEmpty(h.LayerEn)));
+
+        // One hit per occurrence in its layer, numbered in that layer.
+        var (_, brahma) = db.SearchCorpus("ब्रह्म", "brahmasutra", 0);
+        Assert.NotEmpty(brahma);
+        Assert.All(brahma, h => Assert.Contains("ब्रह्म", h.SnippetText));
+        // A word sitting three times in one ṭīkā answers three times.
+        Assert.Contains(brahma, h => h.MatchIndex >= 2);
+    }
+
+    [Fact]
+    public void DevaSearchMatchesCodeUnits()
+    {
+        // `ब्रह्म` inside `ब्रह्मो`: a grapheme search cannot find it.
+        var ranges = DevaSearch.Ranges("अथ ब्रह्मो वदति", "ब्रह्म");
+        Assert.Single(ranges);
+        Assert.Equal(3, ranges[0].Index);
+
+        // ASCII folds, Devanagari does not need it.
+        Assert.Equal(2, DevaSearch.Ranges("aBRAHMAb", "brahma").Count);
+    }
+
+    [Fact]
+    public void DevaBreakAddsMarksToLongWordsOnly()
+    {
+        string marked = DevaBreak.Breakable("अथातो धर्मजिज्ञासा ।");
+        Assert.Equal("अथातो धर्मजिज्ञासा ।", marked);
+
+        string longWord = "सर्वेषांविद्यानांप्रकाशकंभगवत्पादकृतम्";
+        string withMarks = DevaBreak.Breakable(longWord);
+        Assert.Contains("\u200B\u00AD", withMarks);
+        // And the marks never change the words themselves.
+        Assert.Equal(longWord, withMarks.Replace("\u200B\u00AD", ""));
+    }
+
+    [Fact]
+    public void AppVersionComparesLikeMacOS()
+    {
+        Assert.True(AppVersion.Parse("1.0.39")! > AppVersion.Parse("1.0.38")!);
+        Assert.True(AppVersion.Parse("v1.0.38")! == AppVersion.Parse("1.0.38")!);
+        Assert.True(AppVersion.Parse("1.0.38-beta.1")! < AppVersion.Parse("1.0.38")!);
+        Assert.True(AppVersion.Parse("1.0.38")! > AppVersion.Parse("1.0.38-temp")!);
+        Assert.Null(AppVersion.Parse("not-a-version"));
+        Assert.Null(AppVersion.Parse(""));
+    }
+
+    [Fact]
+    public void UpdateChannelSeparatesTemp()
+    {
+        Assert.True(UpdateChannel.Stable.IsCompatibleSetup("Advaita.GranthaaH_1.0.39_win-x64-setup.exe"));
+        Assert.False(UpdateChannel.Stable.IsCompatibleSetup("Advaita.GranthaaH_1.0.39-temp_win-x64-setup.exe"));
+        Assert.True(UpdateChannel.Temp.IsCompatibleSetup("Advaita.GranthaaH_1.0.39-temp_win-x64-setup.exe"));
+        Assert.True(UpdateChannel.Stable.IsCompatible("v1.0.39"));
+        Assert.False(UpdateChannel.Stable.IsCompatible("v1.0.39-temp"));
+    }
+
+    [Fact]
+    public void ChecksumFileParses()
+    {
+        string text = "# sums\n"
+            + "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789  Advaita.GranthaaH_1.0.39_win-x64-setup.exe\n"
+            + "not-a-digest  other.txt\n";
+        Assert.Equal(
+            "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            ChecksumFile.DigestFor("Advaita.GranthaaH_1.0.39_win-x64-setup.exe", text));
+        Assert.Null(ChecksumFile.DigestFor("missing.exe", text));
+    }
+
+    [Fact]
+    public void UpdateInstallerScriptWaitsInstallsAndRelaunches()
+    {
+        string script = UpdateInstaller.BuildHelperScript(@"C:\tmp\setup\Advaita.GranthaaH_1.0.39_win-x64-setup.exe", @"C:\tmp\install.log");
+        Assert.Contains("/VERYSILENT", script);
+        Assert.Contains("tasklist", script);
+        Assert.Contains(@"Advaita.GranthaaH_1.0.39_win-x64-setup.exe", script);
     }
 
     [Fact]

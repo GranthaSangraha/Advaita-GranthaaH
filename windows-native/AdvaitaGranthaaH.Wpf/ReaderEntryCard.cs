@@ -101,30 +101,8 @@ internal static class ProseSlicer
 {
     public static IReadOnlyList<ProseSlice> Slice(string text, int maxCharsPerSlice = 1600)
     {
-        if (string.IsNullOrEmpty(text)) return [];
-        var rawChunks = DevaChunker.ChunkText(text, maxCharsPerSlice);
-        var slices = new List<ProseSlice>();
-        var current = new List<string>();
-        int currentLen = 0;
-
-        foreach (var chunk in rawChunks)
-        {
-            if (current.Count > 0 && (currentLen + chunk.Length > maxCharsPerSlice || current.Count >= 6))
-            {
-                slices.Add(new ProseSlice(current));
-                current = [];
-                currentLen = 0;
-            }
-            current.Add(chunk);
-            currentLen += chunk.Length;
-        }
-
-        if (current.Count > 0)
-        {
-            slices.Add(new ProseSlice(current));
-        }
-
-        return slices;
+        var slices = AdvaitaGranthaaH.Core.ProseSlicer.Slice(text, maxCharsPerSlice);
+        return slices.Select(s => new AdvaitaGranthaaH.Wpf.ProseSlice(s.Paragraphs)).ToList();
     }
 }
 

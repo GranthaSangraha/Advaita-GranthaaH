@@ -57,6 +57,12 @@ public partial class MainWindow : Window
     private bool _showAaPanel;
     private UniformGrid? _bookGrid;
 
+    // The one search window of this reader, kept alive while the search is
+    // open (or minimized to its chip), and the chip that carries it back.
+    private SearchWindow? _searchWindow;
+    private MinimizedSearchChip? _searchChip;
+    private Point? _chipPosition;
+
     // Reader state & live controls (updated in-place without rebuilding the visual tree)
     private ReaderStyleState? _readerStyle;
     private ReaderCardContext? _readerCardContext;
@@ -138,6 +144,7 @@ public partial class MainWindow : Window
         };
 
         _state.ScrollToEntryRequested += OnScrollToEntryRequested;
+        _state.PropertyChanged += OnSearchStateChanged;
         L.Changed += OnLanguageChanged;
         Title = L.T("अद्वैतग्रन्थाः", "Advaita GranthaaH");
         PreviewKeyDown += MainWindow_PreviewKeyDown;
@@ -147,10 +154,16 @@ public partial class MainWindow : Window
         RenderAll();
     }
 
+    /// <summary>Called once at startup: the shared updater checks quietly
+    /// when its interval is due (off by default).</summary>
+    public void AutoCheckForUpdates() => SharedUpdates.For(_state).AutoCheckIfDue();
+
     private void MainWindow_Closed(object? sender, EventArgs e)
     {
         _state.ScrollToEntryRequested -= OnScrollToEntryRequested;
         L.Changed -= OnLanguageChanged;
+        _state.PropertyChanged -= OnSearchStateChanged;
+        _searchWindow?.Close();
         _toastTimer.Stop();
         _savePrefsTimer.Stop();
         if (_hasPendingPrefsSave)
@@ -261,31 +274,92 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Opens the search, or brings the one open back — from the bar, from
+    /// Ctrl+F, or from its own minimized chip. The window is modeless and
+    /// kept alive, so picking a result reads in the page and comes back to
+    /// the same answer.
+    /// </summary>
+    /// <summary>
+    /// The search state changed: its sheet is shown or hidden, its chip
+    /// appears in the reader's bar when minimized, and both go away when the
+    /// search is closed. The chip is rebuilt so its words always say the
+    /// answer as it stands.
+    /// </summary>
+    private void OnSearchStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppState.SearchOpen) or nameof(AppState.SearchMinimized)
+            or nameof(AppState.SearchHits) or nameof(AppState.SearchQuery))
+        {
+            RefreshSearchChip();
+        }
+    }
+
+    private void RefreshSearchChip()
+    {
+        SearchChipHost.Children.Clear();
+        _searchChip = null;
+
+        if (!_state.SearchOpen || !_state.SearchMinimized) return;
+
+        var start = _chipPosition ?? new Point(16, 64);
+        // Keep the chip inside the window it floats over.
+        double maxLeft = Math.Max(0, SearchChipHost.ActualWidth - 160);
+        double maxTop = Math.Max(0, SearchChipHost.ActualHeight - 40);
+        start = new Point(
+            double.IsFinite(start.X) ? Math.Clamp(start.X, 0, maxLeft) : 16,
+            double.IsFinite(start.Y) ? Math.Clamp(start.Y, 0, maxTop) : 64);
+
+        _searchChip = new MinimizedSearchChip(_state, CurrentPalette, OpenSearchDialog, start);
+        Canvas.SetLeft(_searchChip, start.X);
+        Canvas.SetTop(_searchChip, start.Y);
+        SearchChipHost.Children.Add(_searchChip);
+
+        _searchChip.MouseLeftButtonUp += (_, _) =>
+        {
+            if (_searchChip is not null) _chipPosition = _searchChip.Position;
+        };
+    }
+
     private void OpenSearchDialog()
     {
         _showAaPanel = false;
         AaPopoverHost.Visibility = Visibility.Collapsed;
         AaOverlay.Visibility = Visibility.Collapsed;
-        var dlg = new SearchWindow(_state, CurrentPalette) { Owner = this };
-        if (dlg.ShowDialog() == true && dlg.SelectedHit is { } hit)
+        _state.OpenSearch();
+
+        if (_searchWindow is null)
         {
-            // The query as it stands when the result is chosen: the reader's own
-            // field was typed into while the window was open.
-            var query = _state.SearchQuery.Trim();
-            SelectableDevaChunk.SetHighlightQuery(RootGrid, query);
-            _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
-            RenderAll();
-            // The verse is opened at its top, and the words that were searched
-            // for stand a pageful down inside a long tika: the page is moved on
-            // to the line that holds them, so they are read, not hunted for.
-            if (!string.IsNullOrEmpty(query))
-            {
-                var flatIndex = FlatIndexOfEntry(hit.ChapterNumber, hit.EntryIndex);
-                if (flatIndex >= 0)
-                {
-                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollToMatchedWords(flatIndex, query));
-                }
-            }
+            _searchWindow = new SearchWindow(_state, CurrentPalette, OnSearchHitPicked) { Owner = this };
+            _searchWindow.Closed += (_, _) => _searchWindow = null;
+        }
+        else
+        {
+            // The palette and language may have moved since it was made.
+            _searchWindow = new SearchWindow(_state, CurrentPalette, OnSearchHitPicked) { Owner = this };
+            _searchWindow.Closed += (_, _) => _searchWindow = null;
+        }
+        _searchWindow.Show();
+        _searchWindow.Activate();
+    }
+
+    /// <summary>A result was picked: open the grantha on the very chunk that
+    /// holds the occurrence, and centre that chunk in the page.</summary>
+    private void OnSearchHitPicked(SearchHit hit)
+    {
+        // The query as it stands when the result is chosen: the reader's own
+        // field was typed into while the window was open.
+        var query = _state.SearchQuery.Trim();
+        SelectableDevaChunk.SetHighlightQuery(RootGrid, query);
+        _state.OpenHit(hit, out int flatIndex);
+        RenderAll();
+        // The verse is opened at its top, and the words stand a pageful down
+        // inside a long ṭīkā: the page is moved on to the chunk that holds
+        // them, so they are read, not hunted for.
+        if (flatIndex >= 0 && !string.IsNullOrEmpty(query))
+        {
+            var (slice, chunk) = _state.HitChunk(hit) ?? (0, 0);
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollToMatchedWords(flatIndex, query, slice, chunk, hit));
         }
     }
 
@@ -299,15 +373,16 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Brings the prose that holds the searched words to the middle of the page.
-    /// The verse is drawn as slices, each its own row, and the words stand in
-    /// one of them: that row is scrolled to, and the chunk inside it is centred,
-    /// so the line the match sits on is on the screen without a scroll.
+    /// Brings the chunk that holds the searched words to the middle of the
+    /// page. The verse is drawn as slices, each its own row, and the words
+    /// stand in one chunk of one slice: that row is scrolled to, and the
+    /// chunk inside it is centred by its own share of its slice, so the line
+    /// the match sits on is on the screen without a scroll.
     /// </summary>
-    private void ScrollToMatchedWords(int flatIndex, string query)
+    private void ScrollToMatchedWords(int flatIndex, string query, int sliceIndex, int chunkIndex, SearchHit hit)
     {
         if (_entriesListBox is null || _readerItems.Count == 0) return;
-        var row = FindRowContaining(flatIndex, query);
+        var row = FindRowContaining(flatIndex, sliceIndex, hit);
         if (row is null) return;
 
         _suppressScrollFollow = true;
@@ -319,7 +394,7 @@ public partial class MainWindow : Window
             if (scrollViewer is null) return;
             if (_entriesListBox.ItemContainerGenerator.ContainerFromItem(row) is not FrameworkElement container) return;
 
-            var chunk = FindChunkContaining(container, query);
+            var chunk = FindChunkAt(container, sliceIndex, chunkIndex, query);
             var element = chunk is null ? container : (FrameworkElement)chunk;
             var pos = element.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
             double desiredY = Math.Max(0, (scrollViewer.ViewportHeight - element.ActualHeight) / 2);
@@ -334,55 +409,65 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The row of a verse whose prose holds the query, if any holds it.</summary>
-    private object? FindRowContaining(int flatIndex, string query)
+    /// <summary>
+    /// The row of a verse at the slice the hit names. Stacked, the slices are
+    /// one row each, bhāṣya slices then ṭīkā slices; side by side the two
+    /// share a row, so the row is the slice's own index within its box.
+    /// </summary>
+    private object? FindRowContaining(int flatIndex, int sliceIndex, SearchHit hit)
     {
+        int stackedIndex = 0;
+        int sideIndex = 0;
+        int bhashyaSlices = CountBhashyaSlices(flatIndex);
         foreach (var item in _readerItems)
         {
             switch (item)
             {
                 case ReaderProseSliceRow row when row.FlatIndex == flatIndex:
-                    if (SliceHasQuery(row.Slice, query)) return row;
+                    bool wanted = hit.LayerEn == "Teeka"
+                        ? stackedIndex == bhashyaSlices + sliceIndex
+                        : stackedIndex == sliceIndex;
+                    if (wanted) return row;
+                    stackedIndex++;
                     break;
                 case ReaderSplitSliceRow row when row.FlatIndex == flatIndex:
-                    if ((row.BhashyaSlice is not null && SliceHasQuery(row.BhashyaSlice, query)) ||
-                        (row.TeekaSlice is not null && SliceHasQuery(row.TeekaSlice, query)))
-                    {
-                        return row;
-                    }
+                    if (sideIndex == sliceIndex) return row;
+                    sideIndex++;
                     break;
             }
         }
         return null;
     }
 
-    private static bool SliceHasQuery(ProseSlice slice, string query)
+    private int CountBhashyaSlices(int flatIndex)
     {
-        var needle = query.Replace('\u00A0', ' ');
-        foreach (var paragraph in slice.Paragraphs)
-        {
-            if (paragraph.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
+        if (flatIndex < 0 || flatIndex >= _state.FlatEntries.Count) return 0;
+        var entry = _state.FlatEntries[flatIndex].Entry;
+        if (!_state.ShowBhashya || string.IsNullOrEmpty(entry.Bhashya)) return 0;
+        return ProseSlicer.Slice(entry.Bhashya, 1600).Count;
     }
 
-    /// <summary>The drawn chunk that holds the query, in reading order.</summary>
-    private static SelectableDevaChunk? FindChunkContaining(DependencyObject root, string query)
+    /// <summary>The drawn chunk at the slice's <paramref name="chunkIndex"/>,
+    /// counted in reading order inside the row — the chunk the search named.
+    /// Falls back to the first chunk that holds the query.</summary>
+    private static SelectableDevaChunk? FindChunkAt(DependencyObject root, int sliceIndex, int chunkIndex, string query)
     {
+        var chunks = new List<SelectableDevaChunk>();
+        CollectChunks(root, chunks);
+        if (chunkIndex >= 0 && chunkIndex < chunks.Count) return chunks[chunkIndex];
         var needle = query.Replace('\u00A0', ' ');
+        return chunks.FirstOrDefault(c => c.Text.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void CollectChunks(DependencyObject root, List<SelectableDevaChunk> into)
+    {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is SelectableDevaChunk chunk &&
-                chunk.Text.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase))
-            {
-                return chunk;
-            }
-            var found = FindChunkContaining(child, query);
-            if (found is not null) return found;
+            if (child is SelectableDevaChunk chunk) into.Add(chunk);
+            CollectChunks(child, into);
         }
-        return null;
     }
 
     private void AaOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1089,7 +1174,8 @@ public partial class MainWindow : Window
         tourBtn.Margin = new Thickness(0, 0, 6, 0);
         leftIcons.Children.Add(tourBtn);
 
-        // Windows has no in-app updater yet; Updates opens the download page.
+        // The in-app updater (macOS parity): checks GitHub, verifies the
+        // setup's SHA-256, installs and relaunches. Off by default.
         var updatesBtn = UiHelpers.CreateFooterButton(
             new TextBlock
             {
@@ -1103,7 +1189,11 @@ public partial class MainWindow : Window
             L.T("अद्यतनानि", "Updates"),
             false,
             pal,
-            () => OpenExternalUrl(WebsiteUrl));
+            () =>
+            {
+                var win = new UpdatesWindow(SharedUpdates.For(_state), CurrentPalette) { Owner = this };
+                win.ShowDialog();
+            });
         leftIcons.Children.Add(updatesBtn);
 
         var rightIcons = new StackPanel { Orientation = Orientation.Horizontal };

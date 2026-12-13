@@ -268,7 +268,9 @@ internal static class UiHelpers
         var chunks = DevaChunker.ChunkText(text, 2000);
         for (int i = 0; i < chunks.Count; i++)
         {
-            var el = CreateSelectableDevaText(chunks[i], fontSize, lineSpacing, FontWeights.Normal, foreground);
+            // The break marks are put in after the match is found, never
+            // before, or they would split the very word being marked.
+            var el = CreateSelectableDevaText(DevaBreak.Breakable(chunks[i]), fontSize, lineSpacing, FontWeights.Normal, foreground);
             if (i + 1 < chunks.Count && el is FrameworkElement fe)
             {
                 fe.Margin = new Thickness(0, 0, 0, lineSpacing + 6);
@@ -278,7 +280,12 @@ internal static class UiHelpers
         return panel;
     }
 
-    public static TextBlock CreateHighlightedSnippet(string raw, WpfPalette pal, double fontSize = 14)
+    /// <summary>
+    /// The snippet with the searched words marked, counted code unit by code
+    /// unit as the search counted them — so what is marked here is exactly
+    /// what was found, bright yellow behind it, dark ink on it.
+    /// </summary>
+    public static TextBlock CreateHighlightedSnippet(string raw, WpfPalette pal, double fontSize = 14, string query = "")
     {
         var tb = new TextBlock
         {
@@ -288,29 +295,32 @@ internal static class UiHelpers
             TextWrapping = TextWrapping.Wrap
         };
 
-        int idx = 0;
-        while (idx < raw.Length)
+        string needle = query.Trim();
+        if (needle.Length < 2)
         {
-            int openIdx = raw.IndexOf('«', idx);
-            if (openIdx < 0)
-            {
-                tb.Inlines.Add(new Run(raw[idx..]));
-                break;
-            }
-            if (openIdx > idx)
-            {
-                tb.Inlines.Add(new Run(raw[idx..openIdx]));
-            }
-            int closeIdx = raw.IndexOf('»', openIdx + 1);
-            if (closeIdx < 0)
-            {
-                tb.Inlines.Add(new Run(raw[(openIdx + 1)..]));
-                break;
-            }
-            string match = raw.Substring(openIdx + 1, closeIdx - openIdx - 1);
-            tb.Inlines.Add(new Run(match) { FontWeight = FontWeights.Bold, Foreground = pal.Accent });
-            idx = closeIdx + 1;
+            tb.Inlines.Add(new Run(raw));
+            return tb;
         }
+
+        var ranges = DevaSearch.Ranges(raw, needle);
+        if (ranges.Count == 0)
+        {
+            tb.Inlines.Add(new Run(raw));
+            return tb;
+        }
+
+        int cursor = 0;
+        foreach (var (index, length) in ranges)
+        {
+            if (index > cursor) tb.Inlines.Add(new Run(raw[cursor..index]));
+            tb.Inlines.Add(new Run(raw.Substring(index, length))
+            {
+                Background = Brushes.Yellow,
+                Foreground = Brushes.Black
+            });
+            cursor = index + length;
+        }
+        if (cursor < raw.Length) tb.Inlines.Add(new Run(raw[cursor..]));
 
         return tb;
     }
@@ -422,7 +432,6 @@ internal sealed class SelectableDevaChunk : Grid
         _textBox = null;
         _textBlock = new TextBlock
         {
-            Text = _text,
             FontFamily = UiHelpers.DevaFont,
             FontSize = _fontSize,
             FontWeight = _weight,
@@ -431,28 +440,35 @@ internal sealed class SelectableDevaChunk : Grid
             LineHeight = _fontSize + _lineSpacing + 4,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight
         };
-        var needle = GetHighlightQuery(this).Trim().Replace('\u00A0', ' ');
-        var haystack = _text.Replace('\u00A0', ' ');
-        if (needle.Length == 0)
+        var needle = GetHighlightQuery(this).Trim();
+        if (needle.Length < 2)
         {
-            _textBlock.Text = _text;
+            _textBlock.Text = DevaBreak.Breakable(_text);
         }
         else
         {
-            int position = 0;
-            while (position < _text.Length)
+            // The break marks are put in after the match is found, never
+            // before, or they would split the very word being marked.
+            var ranges = DevaSearch.Ranges(_text, needle);
+            if (ranges.Count == 0)
             {
-                int match = haystack.IndexOf(needle, position, StringComparison.OrdinalIgnoreCase);
-                if (match < 0) break;
-                if (match > position) _textBlock.Inlines.Add(new Run(_text[position..match]));
-                _textBlock.Inlines.Add(new Run(_text.Substring(match, needle.Length))
-                {
-                    Background = Brushes.Yellow,
-                    Foreground = Brushes.Black
-                });
-                position = match + needle.Length;
+                _textBlock.Text = DevaBreak.Breakable(_text);
             }
-            if (position < _text.Length) _textBlock.Inlines.Add(new Run(_text[position..]));
+            else
+            {
+                int position = 0;
+                foreach (var (match, length) in ranges)
+                {
+                    if (match > position) _textBlock.Inlines.Add(new Run(DevaBreak.Breakable(_text[position..match])));
+                    _textBlock.Inlines.Add(new Run(_text.Substring(match, length))
+                    {
+                        Background = Brushes.Yellow,
+                        Foreground = Brushes.Black
+                    });
+                    position = match + length;
+                }
+                if (position < _text.Length) _textBlock.Inlines.Add(new Run(DevaBreak.Breakable(_text[position..])));
+            }
         }
         Children.Clear();
         Children.Add(_textBlock);

@@ -211,3 +211,42 @@ public static class DevaChunker
         return result;
     }
 }
+
+/// <summary>
+/// How a bhāṣya or a ṭīkā is cut into the pieces the reader draws: slices of
+/// at most 1600 characters, each made of whole chunks. The reader and the
+/// search cut a text the same way — this is the one place that decides it —
+/// so a hit can name the very chunk that holds its occurrence.
+/// </summary>
+public sealed record ProseSlice(IReadOnlyList<string> Paragraphs);
+
+public static class ProseSlicer
+{
+    public static IReadOnlyList<ProseSlice> Slice(string text, int maxCharsPerSlice = 1600)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        var rawChunks = DevaChunker.ChunkText(text, maxCharsPerSlice);
+        var slices = new List<ProseSlice>();
+        var current = new List<string>();
+        int currentLen = 0;
+
+        foreach (var chunk in rawChunks)
+        {
+            if (current.Count > 0 && (currentLen + chunk.Length > maxCharsPerSlice || current.Count >= 6))
+            {
+                slices.Add(new ProseSlice(current));
+                current = [];
+                currentLen = 0;
+            }
+            current.Add(chunk);
+            currentLen += chunk.Length;
+        }
+
+        if (current.Count > 0)
+        {
+            slices.Add(new ProseSlice(current));
+        }
+
+        return slices;
+    }
+}
