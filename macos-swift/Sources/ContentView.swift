@@ -674,6 +674,15 @@ struct ReaderView: View {
             chapter: chapterLetter
         )
         let sectionName = items.first?.subSection ?? ""
+        // The section's adhikaraṇas, in the order they are read: a sūtra
+        // text is read by them, and the grid cannot show them.
+        var adhikaranas: [(name: String, entryIndex: Int)] = []
+        for item in items where !item.adhikarana.isEmpty {
+            if !adhikaranas.contains(where: { $0.name == item.adhikarana }) {
+                adhikaranas.append((item.adhikarana, item.entryIndex))
+            }
+        }
+        let activeAdhikarana = items.first { $0.entryIndex == model.activeEntryIndex }?.adhikarana ?? ""
 
         return VStack(alignment: .leading, spacing: 0) {
             Text(t("विषयसूची", "Contents"))
@@ -706,6 +715,11 @@ struct ReaderView: View {
             Divider().background(pal.border).padding(.top, 6)
 
             verseGrid(items: gridItems, letter: verseLetter, sectionName: sectionName)
+
+            if !adhikaranas.isEmpty {
+                Divider().background(pal.border)
+                adhikaranaList(adhikaranas, active: activeAdhikarana)
+            }
 
             if let active = items.first(where: { $0.entryIndex == model.activeEntryIndex }) ?? items.first {
                 caption(active)
@@ -781,6 +795,56 @@ struct ReaderView: View {
             .onAppear { followToc(proxy, items: items) }
             .onChange(of: model.activeEntryIndex) { _ in followToc(proxy, items: items) }
         }
+    }
+
+    /// The section's adhikaraṇas under its grid: a line each, the one being
+    /// read filled, and a tap opens it. A grantha with none — the Gītā, the
+    /// stotras — leaves the room empty, so the pane keeps its shape.
+    private func adhikaranaList(_ items: [(name: String, entryIndex: Int)], active: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(t("अधिकरणानि", "Adhikaraṇas"))
+                .font(uiFont(10.5, weight: .semibold))
+                .foregroundColor(pal.muted)
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        Button {
+                            if let row = model.rowOfEntry(chapterNumber: model.activeChapterNum,
+                                                          entryIndex: item.entryIndex) {
+                                model.selectRow(row)
+                            }
+                        } label: {
+                            Text(item.name)
+                                .font(devaFont(11.5, weight: item.name == active ? .bold : .semibold))
+                                .foregroundColor(item.name == active ? pal.accent : pal.text)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(item.name == active ? pal.accentSoft : Color.clear)
+                                .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.name)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 6)
+            }
+        }
+        .frame(height: 180)
+    }
+
+    /// What the grantha calls one verse — सूत्रम्, मन्त्रः, श्लोकः — for the
+    /// footer's step; a grantha whose headings name no word uses its own unit.
+    private func verseWord(book: BookSummary) -> String {
+        PaneLabels.verseWord(
+            visibleToc.map(\.heading),
+            fallback: SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0
+        )
     }
 
     /// Eight numbers to a line, each a square of its own size — a flexible
@@ -1108,24 +1172,23 @@ struct ReaderView: View {
                         }
                     }
 
-                    // Fixed reader footer (steps through padas/sections first,
-                    // then chapters) — always visible below the flat reader.
+                    // Fixed reader footer: the verse before and the verse after
+                    // the one at the top of the page. The pāda's own step is
+                    // the bar above the page, so nothing here repeats it; the
+                    // verse's word is the grantha's own (सूत्रम्, मन्त्रः,
+                    // श्लोकः), and the step walks on across the end of a pāda.
                     HStack {
-                        if model.hasPrevSection() {
-                            Button { model.jumpToPrevSection() } label: {
-                                Text(model.padas.count > 1
-                                     ? (book.id == "brahmasutra" ? t("← पूर्वः पादः", "← Previous pada") : t("← पूर्वः विभागः", "← Previous section"))
-                                     : t("← पूर्वः", "← Previous"))
+                        if let verse = model.readingVerseIndex, model.hasPrevEntry(verse: verse) {
+                            Button { model.jumpToPrevEntry(verse: verse) } label: {
+                                Text(t("← पूर्वः \(verseWord(book: book))", "← Previous"))
                                     .font(uiFont(13, weight: .bold))
                             }
                             .buttonStyle(PillButtonStyle(active: false, pal: pal))
                         }
                         Spacer()
-                        if model.hasNextSection() {
-                            Button { model.jumpToNextSection() } label: {
-                                Text(model.padas.count > 1
-                                     ? (book.id == "brahmasutra" ? t("अग्रिमः पादः →", "Next pada →") : t("अग्रिमः विभागः →", "Next section →"))
-                                     : t("अग्रिमः →", "Next →"))
+                        if let verse = model.readingVerseIndex, model.hasNextEntry(verse: verse) {
+                            Button { model.jumpToNextEntry(verse: verse) } label: {
+                                Text(t("अग्रिमः \(verseWord(book: book)) →", "Next →"))
                                     .font(uiFont(13, weight: .bold))
                             }
                             .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))

@@ -129,6 +129,23 @@ enum PaneLabels {
         return section ?? chapter
     }
 
+    /// The word the grantha calls one verse by — "सूत्रम्", "मन्त्रः", "श्लोकः"
+    /// — from a heading that names it, or the grantha's own unit when no
+    /// heading does.
+    static func verseWord(_ headings: [String], fallback: String) -> String {
+        for heading in headings {
+            let parts = heading.components(separatedBy: "•")
+            guard parts.count > 1 else { continue }
+            let words = parts[1].split(separator: " ").map(String.init)
+            if let word = words.first(where: { unit(in: $0) != nil }) { return word }
+        }
+        for heading in headings {
+            let first = heading.split(separator: " ").first.map(String.init) ?? heading
+            if unit(in: first) != nil { return first }
+        }
+        return fallback
+    }
+
     /// The number a verse's heading carries — the last number it holds, as a
     /// sūtra or a mantra is labelled ("… • सूत्रम् १२" → १२, "… (२)" → २) —
     /// and nil for a heading that carries none (a section's opening, or a

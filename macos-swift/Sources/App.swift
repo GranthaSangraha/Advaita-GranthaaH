@@ -101,8 +101,16 @@ final class AppModel: ObservableObject {
     /// the record. Every report after it is the reader, and does.
     private var openingRow: Int?
     /// The row the follow last reported at the top of the page, so a rebuild
-    /// of the rows keeps the verse being read where it is.
+    /// of the rows keeps the verse being read where it is, and the footer steps
+    /// from there.
     private var visibleRow: Int?
+
+    /// The verse being read — the one at the top of the page — so the footer
+    /// can step to the verse before it or after it.
+    var readingVerseIndex: Int? {
+        guard let row = visibleRow, row >= 0, row < flatRows.count else { return nil }
+        return flatRows[row].verseIndex
+    }
 
     /// The grantha's verses in reading order, loaded once at open, so a layer
     /// or ṭīkā change rebuilds the rows without going back to the database.
@@ -292,6 +300,7 @@ final class AppModel: ObservableObject {
             row = found
         }
         openingRow = row
+        visibleRow = row
         if freshPage {
             // A new page's list starts at the row: a position, not a jump.
             openRow = row
@@ -615,6 +624,7 @@ final class AppModel: ObservableObject {
     private func jump(to rowIndex: Int) {
         guard rowIndex >= 0, rowIndex < flatRows.count else { return }
         openingRow = rowIndex
+        visibleRow = rowIndex
         openRow = nil
         jumpRow = rowIndex
         jumpToken += 1
