@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,6 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +57,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.data.DEFAULT_FONT_SIZE
@@ -1616,6 +1623,7 @@ fun ReaderScreen(
                         currentChapterNum = currentChapterNum,
                         accentColor = accentColor,
                         activeSubSection = visibleFlat?.entry?.subSection,
+                        activeEntryId = visibleFlat?.entry?.id,
                         onSelectEntry = { chapNum, entryId ->
                             jumpToEntryInChapter(chapNum, entryId)
                         }
@@ -1636,6 +1644,7 @@ fun ReaderScreen(
                     textColor = textColor,
                     accentColor = accentColor,
                     activeSubSection = visibleFlat?.entry?.subSection,
+                    activeEntryId = visibleFlat?.entry?.id,
                     onSelectEntry = { chapNum, entryId ->
                         scope.launch { drawerState.close() }
                         jumpToEntryInChapter(chapNum, entryId)
@@ -1861,6 +1870,7 @@ private fun NavigatorDrawerSheet(
     textColor: Color,
     accentColor: Color,
     activeSubSection: String? = null,
+    activeEntryId: String? = null,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
     ModalDrawerSheet(
@@ -1873,6 +1883,7 @@ private fun NavigatorDrawerSheet(
             currentChapterNum = currentChapterNum,
             accentColor = accentColor,
             activeSubSection = activeSubSection,
+            activeEntryId = activeEntryId,
             onSelectEntry = onSelectEntry
         )
     }
@@ -1884,183 +1895,298 @@ private fun NavigatorContent(
     currentChapterNum: Int,
     accentColor: Color,
     activeSubSection: String? = null,
+    activeEntryId: String? = null,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
     val lang = LocalUiLanguage.current
     var navChapterNum by remember(currentChapterNum) { mutableIntStateOf(currentChapterNum) }
-    var filterAdhikaranaOnly by remember { mutableStateOf(false) }
-    // Which unit of the chapter the list shows: "" is the whole chapter.
-    var navSubSection by remember(navChapterNum) {
-        mutableStateOf(if (currentChapterNum == navChapterNum) activeSubSection.orEmpty() else "")
-    }
 
     val navChapter = book.chapters.find { it.number == navChapterNum } ?: book.chapters.firstOrNull()
-    val hasAdhikaranas = remember(navChapter) {
-        navChapter?.entries?.any { it.adhikarana.isNotBlank() } == true
+    val subSections = remember(navChapter) {
+        navChapter?.entries
+            ?.mapNotNull { it.subSection.takeIf { sub -> sub.isNotBlank() } }
+            ?.distinct()
+            ?: emptyList()
+    }
+    var navSubSection by remember(navChapterNum) {
+        mutableStateOf(
+            if (currentChapterNum == navChapterNum && !activeSubSection.isNullOrBlank()) activeSubSection
+            else subSections.firstOrNull().orEmpty()
+        )
+    }
+
+    val chapterLetter = PaneLabels.letter(book.divisionSingular())
+    val sectionLetter = if (subSections.size > 1) PaneLabels.sectionLetter(subSections, book.id) else null
+    val entries = navChapter?.entries ?: emptyList()
+    val sectionEntries = entries.filter { it.subSection == navSubSection }
+    // The section's own opening is the section's box above, not a box of its own:
+    // the grid holds the verses, each named by its own number.
+    val gridEntries = sectionEntries.filter { it.subSection.isBlank() || it.heading != it.subSection }
+    val verseLetter = PaneLabels.verseLetter(entries.map { it.heading }, sectionLetter, chapterLetter)
+    val activeEntry = gridEntries.firstOrNull { it.id == activeEntryId } ?: sectionEntries.firstOrNull()
+    val sectionName = sectionEntries.firstOrNull()?.subSection.orEmpty()
+
+    // The section's adhikaraṇas, in the order they are read: a sūtra text is
+    // read by them, and the grid cannot show them.
+    val adhikaranas = entries
+        .filter { it.subSection == navSubSection && it.adhikarana.isNotBlank() }
+        .distinctBy { it.adhikarana }
+
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(activeEntryId, gridEntries) {
+        val at = gridEntries.indexOfFirst { it.id == activeEntryId }
+        if (at >= 0) gridState.scrollToItem(at)
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        t(lang, "विषयसूची", "Contents"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        book.titleSa,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                        color = accentColor
-                    )
-                }
-                if (hasAdhikaranas) {
-                    AppFilterChip(
-                        selected = filterAdhikaranaOnly,
-                        onClick = { filterAdhikaranaOnly = !filterAdhikaranaOnly },
-                        label = { Text(t(lang, "अधिकरणानि", "Adhikaranas")) }
-                    )
-                }
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    t(lang, "विषयसूची", "Contents"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+                Spacer(Modifier.height(6.dp))
 
-            if (book.chapters.size > 1) {
-                Spacer(Modifier.height(10.dp))
+                // The chapters: the unit's letter, one box per chapter.
+                PaneNumberRow(letter = chapterLetter) {
+                    items(book.chapters.size) { index ->
+                        val ch = book.chapters[index]
+                        PaneNumberBox(
+                            label = localizedDigits(lang, ch.number),
+                            selected = ch.number == navChapterNum
+                        ) {
+                            navChapterNum = ch.number
+                            navSubSection = ch.entries
+                                .firstOrNull { it.subSection.isNotBlank() }?.subSection.orEmpty()
+                        }
+                    }
+                }
+
+                // The sections of the chapter — a pāda, a brāhmaṇa, a khaṇḍa —
+                // as the grantha names them.
+                if (sectionLetter != null && subSections.size > 1) {
+                    PaneNumberRow(letter = sectionLetter) {
+                        items(subSections.size) { index ->
+                            val sub = subSections[index]
+                            PaneNumberBox(
+                                label = PaneLabels.sectionNumber(sub) ?: "·",
+                                selected = sub == navSubSection
+                            ) { navSubSection = sub }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(4.dp))
+
+                // The verses: their letter and the section's name as a sub-head,
+                // and the numbers in a grid below — the numbers scroll, the
+                // letter stays.
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PaneLetter(verseLetter)
+                    if (sectionName.isNotBlank()) {
+                        Text(
+                            text = sectionName,
+                            fontFamily = GranthaSerifFamily,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(8),
+                    state = gridState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    book.chapters.forEach { ch ->
-                        AppFilterChip(
-                            selected = ch.number == navChapterNum,
-                            onClick = {
-                                navChapterNum = ch.number
-                                navSubSection = ""
-                            },
-                            label = { Text("${ch.number}. ${ch.titleSa}", maxLines = 1) }
-                        )
+                    items(gridEntries.size, key = { gridEntries[it].id }) { index ->
+                        val entry = gridEntries[index]
+                        PaneNumberBox(
+                            label = PaneLabels.verseNumber(entry.heading) ?: "·",
+                            selected = entry.id == activeEntryId
+                        ) { onSelectEntry(navChapterNum, entry.id) }
                     }
                 }
             }
 
-            // The chapter's own units, one chip each — a pāda in the Brahma
-            // Sūtras, a brāhmaṇa in the Bṛhadāraṇyaka, a khaṇḍa in the
-            // Chāndogya, a vallī in the Kaṭha: whatever the grantha divides
-            // itself into. A chip jumps to the first verse of its unit, which
-            // is the quick way through a chapter of forty sutras.
-            val subSections = remember(navChapter) {
-                navChapter?.entries
-                    ?.mapNotNull { it.subSection.takeIf { sub -> sub.isNotBlank() } }
-                    ?.distinct()
-                    ?: emptyList()
-            }
-            if (subSections.size > 1) {
-                Spacer(Modifier.height(8.dp))
+            if (adhikaranas.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                spacer(6.dp)
                 Text(
-                    text = t(
-                        lang,
-                        innerSectionUnitSa(book.id, subSections.first()),
-                        innerSectionUnitEn(book.id, subSections.first())
-                    ) + "ः",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    t(lang, "अधिकरणानि", "Adhikaraṇas"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(
+                spacer(2.dp)
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .heightIn(max = 160.dp)
                 ) {
-                    // The whole chapter first, then each unit: a chip filters
-                    // the list below, and the panel stays open so the units
-                    // can be walked through without opening the contents
-                    // again for each one.
-                    AppFilterChip(
-                        selected = navSubSection.isEmpty(),
-                        onClick = { navSubSection = "" },
-                        label = { Text(t(lang, "सर्वम्", "All")) }
-                    )
-                    subSections.forEach { sub ->
-                        AppFilterChip(
-                            selected = sub == navSubSection,
-                            onClick = { navSubSection = if (navSubSection == sub) "" else sub },
-                            label = { Text(sub, maxLines = 1) }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
-
-            val entries = navChapter?.entries ?: emptyList()
-            val displayEntries = entries
-                .filter { navSubSection.isEmpty() || it.subSection == navSubSection }
-                .filter { !filterAdhikaranaOnly || it.adhikarana.isNotBlank() }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                var lastSubSection = ""
-                items(displayEntries, key = { it.id }) { entry ->
-                    if (entry.subSection.isNotBlank() && entry.subSection != lastSubSection) {
-                        lastSubSection = entry.subSection
+                    items(adhikaranas, key = { it.id }) { entry ->
+                        val selected = entry.id == activeEntry?.id
                         Text(
-                            text = entry.subSection,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            text = entry.adhikarana,
+                            fontFamily = GranthaSerifFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (selected) accentColor.copy(alpha = 0.14f)
+                                    else Color.Transparent
+                                )
+                                .clickable { onSelectEntry(navChapterNum, entry.id) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp)
                         )
-                    }
-                    OutlinedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectEntry(navChapterNum, entry.id) }
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            if (entry.adhikarana.isNotBlank()) {
-                                Text(
-                                    text = entry.adhikarana,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = entry.heading,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            val snippet = entry.moola.ifBlank { entry.bhashya }
-                            if (snippet.isNotBlank()) {
-                                Text(
-                                    text = snippet,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
+
+        if (activeEntry != null) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            spacer(6.dp)
+            PaneCaption(activeEntry, accentColor)
+        }
+    }
 }
 
+/** The room between two parts of the pane. */
+private fun spacer(height: Dp) = Spacer(Modifier.height(height))
+
+/** One level of the pane: its letter pinned at the left, and its numbers in a
+ *  scrolling row beside it — the letter never scrolls away. */
+@Composable
+private fun PaneNumberRow(
+    letter: String,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PaneLetter(letter)
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+/** The Devanagari letter a level is headed by. */
+@Composable
+private fun PaneLetter(letter: String) {
+    Text(
+        text = letter,
+        fontFamily = GranthaSerifFamily,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        modifier = Modifier.width(26.dp)
+    )
+}
+
+/** One number of the pane: a little box, filled when it is the one being read. */
+@Composable
+private fun PaneNumberBox(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else Color.Transparent
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontFamily = GranthaSerifFamily,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/** The verse being read, named under its grid — the one place the pane keeps
+ *  words rather than numbers. */
+@Composable
+private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (entry.adhikarana.isNotBlank()) {
+            Text(
+                text = entry.adhikarana,
+                fontFamily = GranthaSerifFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = entry.heading,
+            fontFamily = GranthaSerifFamily,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        val snippet = entry.moola.ifBlank { entry.bhashya }
+        if (snippet.isNotBlank()) {
+            Text(
+                text = snippet.replace('\n', ' '),
+                fontFamily = GranthaSerifFamily,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
 
 /** Layer selection shared between the reader and its settings sheet. */
 data class ReaderLayersState(

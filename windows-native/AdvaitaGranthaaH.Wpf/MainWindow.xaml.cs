@@ -63,7 +63,7 @@ public partial class MainWindow : Window
     private ListBox? _entriesListBox;
     private List<object> _readerItems = [];
     private ListBox? _tocListBox;
-    private List<ReaderTocItem> _tocItems = [];
+    private List<TocItem> _tocItems = [];
     private Border? _tocPane;
     private Border? _teekaBar;
     private Button? _tocToggleBtn;
@@ -74,6 +74,18 @@ public partial class MainWindow : Window
     private readonly List<(string Id, string NameSa, Button Btn)> _teekaOptionBtns = [];
     private readonly List<(string Pada, Button Btn)> _padaOptionBtns = [];
     private List<(int Number, Button Btn)> _chapterPillBtns = [];
+
+    // The contents pane's grid and the verse being read (macOS parity).
+    private WrapPanel? _tocGridPanel;
+    private StackPanel? _adhikaranaPanel;
+    private Border? _adhikaranaBlock;
+    private TextBlock? _sectionLetter;
+    private TextBlock? _verseLetter;
+    private TextBlock? _verseSection;
+    private TextBlock? _captionAdhikarana;
+    private TextBlock? _captionHeading;
+    private TextBlock? _captionMoola;
+    private readonly List<(int EntryIndex, string Heading, Button Btn)> _tocNumberBtns = [];
     private StackPanel? _padaStack;
     private ScrollViewer? _padaScroll;
     private readonly List<Action<WpfPalette>> _readerPaletteUpdaters = [];
@@ -435,14 +447,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            if (_tocListBox is not null)
-            {
-                var tocTarget = _tocItems.FirstOrDefault(t => t.FlatIndex == flatIndex);
-                if (tocTarget is not null)
-                {
-                    _tocListBox.ScrollIntoView(tocTarget);
-                }
-            }
+            UpdateTocSelection();
         }
         finally
         {
@@ -524,20 +529,137 @@ public partial class MainWindow : Window
 
     private void RebuildTocItems()
     {
-        if (_tocListBox is null || _readerCardContext is null) return;
-        _tocItems = _state.GetVisibleToc()
-            .Select(t => new ReaderTocItem(t, _state.FlatIndexFor(_state.ActiveChapterNum, t.EntryIndex), _readerCardContext))
+        if (_tocGridPanel is null) return;
+        var pal = CurrentPalette;
+        _tocItems = _state.GetVisibleToc().ToList();
+        _tocNumberBtns.Clear();
+        _tocGridPanel.Children.Clear();
+
+        // The section's own opening is the section's box above, not a box of its
+        // own: the grid holds the verses, each named by its own number.
+        var gridItems = _tocItems
+            .Where(t => string.IsNullOrEmpty(t.SubSection) || t.Heading != t.SubSection)
             .ToList();
-        _tocListBox.ItemsSource = _tocItems;
+        foreach (var item in gridItems)
+        {
+            var btn = UiHelpers.CreatePillButton(
+                PaneLabels.VerseNumber(item.Heading) ?? "·",
+                pal,
+                active: item.EntryIndex == _state.ActiveEntryIndex,
+                fontSize: 11,
+                weight: FontWeights.SemiBold,
+                padding: new Thickness(0, 0, 0, 0),
+                cornerRadius: new CornerRadius(6));
+            btn.Width = 26;
+            btn.Height = 26;
+            btn.Margin = new Thickness(0, 0, 4, 4);
+            btn.ToolTip = item.Heading;
+            int entryIndex = item.EntryIndex;
+            btn.Click += (_, _) =>
+            {
+                int flat = _state.FlatIndexFor(_state.ActiveChapterNum, entryIndex);
+                if (flat < 0) return;
+                _state.SelectFlatEntry(flat);
+                RenderAll();
+            };
+            _tocNumberBtns.Add((item.EntryIndex, item.Heading, btn));
+            _tocGridPanel.Children.Add(btn);
+        }
+
+        // The pane's letters: the section's own unit, the verses' unit, and the
+        // section being read.
+        var book = _state.ActiveBook;
+        if (book is not null)
+        {
+            var chapterUnit = SanskritFormat.DivisionTerms(book.Id, book.Collection).Singular;
+            var chapterLetter = PaneLabels.Letter(chapterUnit);
+            var sectionLetter = _state.Padas.Count > 1
+                ? PaneLabels.SectionLetter(_state.Padas, book.Id)
+                : null;
+            if (_sectionLetter is not null)
+            {
+                _sectionLetter.Text = sectionLetter ?? "";
+                _sectionLetter.Visibility = sectionLetter is null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (_verseLetter is not null)
+            {
+                _verseLetter.Text = PaneLabels.VerseLetter(_tocItems.Select(t => t.Heading).ToList(), sectionLetter, chapterLetter);
+            }
+            if (_verseSection is not null)
+            {
+                _verseSection.Text = _tocItems.FirstOrDefault()?.SubSection ?? "";
+            }
+        }
+
+        // The section's adhikaraṇas, in the order they are read.
+        if (_adhikaranaPanel is not null && _adhikaranaBlock is not null)
+        {
+            _adhikaranaPanel.Children.Clear();
+            var names = _tocItems
+                .Where(t => !string.IsNullOrEmpty(t.Adhikarana))
+                .Select(t => t.Adhikarana)
+                .Distinct()
+                .ToList();
+            _adhikaranaBlock.Visibility = names.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var activeAdhikarana = _tocItems.FirstOrDefault(t => t.EntryIndex == _state.ActiveEntryIndex)?.Adhikarana;
+            foreach (var name in names)
+            {
+                bool selected = name == activeAdhikarana;
+                var entry = _tocItems.First(t => t.Adhikarana == name);
+                var text = new TextBlock
+                {
+                    Text = name,
+                    FontFamily = UiHelpers.DevaFont,
+                    FontSize = 11.5,
+                    FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold,
+                    Foreground = selected ? pal.Accent : pal.Text,
+                    TextWrapping = TextWrapping.Wrap,
+                    Padding = new Thickness(7, 4, 7, 4)
+                };
+                var itemButton = new Button
+                {
+                    Content = text,
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(0),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = name
+                };
+                int entryIndex = entry.EntryIndex;
+                itemButton.Click += (_, _) =>
+                {
+                    int flat = _state.FlatIndexFor(_state.ActiveChapterNum, entryIndex);
+                    if (flat < 0) return;
+                    _state.SelectFlatEntry(flat);
+                    RenderAll();
+                };
+                _adhikaranaPanel.Children.Add(itemButton);
+            }
+        }
+
+        UpdateTocSelection();
     }
 
-    /// <summary>Re-filter the TOC list to the active pada while scrolling (macOS parity).</summary>
-    private void RefreshTocFilter()
+    /// <summary>Moves the grid's filled box and the caption to the verse being
+    /// read, without rebuilding the boxes.</summary>
+    private void UpdateTocSelection()
     {
-        if (_tocListBox is null) return;
-        var visible = _state.GetVisibleToc().Select(v => v.EntryIndex).ToHashSet();
-        _tocListBox.ItemsSource = _tocItems.Where(t => visible.Contains(t.Item.EntryIndex)).ToList();
+        var pal = CurrentPalette;
+        foreach (var (entryIndex, heading, btn) in _tocNumberBtns)
+        {
+            UiHelpers.UpdatePillButton(btn, PaneLabels.VerseNumber(heading) ?? "·", pal,
+                active: entryIndex == _state.ActiveEntryIndex);
+        }
+        var active = _tocItems.FirstOrDefault(t => t.EntryIndex == _state.ActiveEntryIndex);
+        if (_captionAdhikarana is not null) _captionAdhikarana.Text = active?.Adhikarana ?? "";
+        if (_captionHeading is not null) _captionHeading.Text = active?.Heading ?? "";
+        if (_captionMoola is not null) _captionMoola.Text = active?.MoolaPreview ?? "";
     }
+
+    /// <summary>Re-filter the TOC grid to the active pada while scrolling
+    /// (macOS parity).</summary>
+    private void RefreshTocFilter() => RebuildTocItems();
 
     private void RefreshPadaPills()
     {
@@ -555,15 +677,18 @@ public partial class MainWindow : Window
         if (_padaStack is null) return;
         bool active = pada == _state.ActivePada;
         var pBtn = UiHelpers.CreatePillButton(
-            pada,
+            PaneLabels.SectionNumber(pada) ?? "·",
             pal,
             active: active,
             solid: active,
             fontSize: 11.5,
             weight: FontWeights.SemiBold,
-            padding: new Thickness(10, 4, 10, 4),
-            cornerRadius: new CornerRadius(10));
-        pBtn.Margin = new Thickness(0, 0, 6, 0);
+            padding: new Thickness(0, 0, 0, 0),
+            cornerRadius: new CornerRadius(6));
+        pBtn.Width = 28;
+        pBtn.Height = 26;
+        pBtn.Margin = new Thickness(0, 0, 4, 0);
+        pBtn.ToolTip = pada;
         pBtn.Click += (_, _) =>
         {
             _state.SelectPada(pada);
@@ -637,6 +762,16 @@ public partial class MainWindow : Window
         _readerItems = [];
         _tocListBox = null;
         _tocItems = [];
+        _tocGridPanel = null;
+        _adhikaranaPanel = null;
+        _adhikaranaBlock = null;
+        _sectionLetter = null;
+        _verseLetter = null;
+        _verseSection = null;
+        _captionAdhikarana = null;
+        _captionHeading = null;
+        _captionMoola = null;
+        _tocNumberBtns.Clear();
         _tocPane = null;
         _teekaBar = null;
         _tocToggleBtn = null;
@@ -1685,13 +1820,29 @@ public partial class MainWindow : Window
         _readerPaletteUpdaters.Add(p => tocHeaderText.Foreground = p.Accent);
         tocTop.Children.Add(tocHeaderText);
 
-        // Chapter Pills
+        // Chapter Row: the unit's letter pinned at the left, and one box per
+        // chapter beside it — the letter never scrolls away.
+        var chapterUnit = SanskritFormat.DivisionTerms(book.Id, book.Collection).Singular;
+        var chapRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
+        var chapLetter = new TextBlock
+        {
+            Text = PaneLabels.Letter(chapterUnit),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = pal.Accent,
+            Width = 26,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _readerPaletteUpdaters.Add(p => chapLetter.Foreground = p.Accent);
+        DockPanel.SetDock(chapLetter, Dock.Left);
+        chapRow.Children.Add(chapLetter);
+
         var chapScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 0, 9),
-            Margin = new Thickness(0, 0, 0, 2)
+            Padding = new Thickness(0, 0, 0, 2)
         };
         var chapStack = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var ch in _state.Chapters)
@@ -1701,11 +1852,13 @@ public partial class MainWindow : Window
                 L.Num(ch.Number),
                 pal,
                 active: active,
-                fontSize: 13,
-                weight: FontWeights.Bold,
-                padding: new Thickness(10, 4, 10, 4),
+                fontSize: 11.5,
+                weight: FontWeights.SemiBold,
+                padding: new Thickness(0, 0, 0, 0),
                 cornerRadius: new CornerRadius(6));
-            chBtn.Margin = new Thickness(0, 0, 6, 0);
+            chBtn.Width = 28;
+            chBtn.Height = 26;
+            chBtn.Margin = new Thickness(0, 0, 4, 0);
             var num = ch.Number;
             chBtn.Click += (_, _) =>
             {
@@ -1719,15 +1872,29 @@ public partial class MainWindow : Window
             chapStack.Children.Add(chBtn);
         }
         chapScroll.Content = chapStack;
-        tocTop.Children.Add(chapScroll);
+        chapRow.Children.Add(chapScroll);
+        tocTop.Children.Add(chapRow);
 
-        // Pada Pills
+        // Section Row: the unit's letter (a pāda, a brāhmaṇa, a khaṇḍa) and one
+        // box per section — its number, as the grantha names it.
+        var secRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
+        _sectionLetter = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = pal.Accent,
+            Width = 26,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _readerPaletteUpdaters.Add(p => { if (_sectionLetter is not null) _sectionLetter.Foreground = p.Accent; });
+        DockPanel.SetDock(_sectionLetter, Dock.Left);
+        secRow.Children.Add(_sectionLetter);
         _padaScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 0, 9),
-            Margin = new Thickness(0, 0, 0, 2),
+            Padding = new Thickness(0, 0, 0, 2),
             Visibility = _state.Padas.Count > 1 ? Visibility.Visible : Visibility.Collapsed
         };
         _padaStack = new StackPanel { Orientation = Orientation.Horizontal };
@@ -1736,14 +1903,15 @@ public partial class MainWindow : Window
             BuildPadaPill(pada, pal);
         }
         _padaScroll.Content = _padaStack;
-        tocTop.Children.Add(_padaScroll);
+        secRow.Children.Add(_padaScroll);
+        tocTop.Children.Add(secRow);
         _readerPaletteUpdaters.Add(_ => RefreshPadaPills());
 
         var tocDivider = new Border
         {
             Height = 1,
             Background = pal.Border,
-            Margin = new Thickness(0, 4, 0, 8)
+            Margin = new Thickness(0, 2, 0, 6)
         };
         _readerPaletteUpdaters.Add(p => tocDivider.Background = p.Border);
         tocTop.Children.Add(tocDivider);
@@ -1751,12 +1919,124 @@ public partial class MainWindow : Window
         DockPanel.SetDock(tocTop, Dock.Top);
         tocDock.Children.Add(tocTop);
 
-        _tocItems = _state.GetVisibleToc()
-            .Select(t => new ReaderTocItem(t, _state.FlatIndexFor(_state.ActiveChapterNum, t.EntryIndex), cardContext))
-            .ToList();
-        _tocListBox = CreateVirtualizedListBox(typeof(ReaderTocCard));
-        _tocListBox.ItemsSource = _tocItems;
-        tocDock.Children.Add(_tocListBox);
+        // The caption: the verse being read, named under its grid — the one
+        // place the pane keeps words rather than numbers.
+        _captionAdhikarana = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            Foreground = pal.Accent,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _captionHeading = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = pal.Text,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _captionMoola = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11,
+            Foreground = pal.Muted,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _readerPaletteUpdaters.Add(p =>
+        {
+            if (_captionAdhikarana is not null) _captionAdhikarana.Foreground = p.Accent;
+            if (_captionHeading is not null) _captionHeading.Foreground = p.Text;
+            if (_captionMoola is not null) _captionMoola.Foreground = p.Muted;
+        });
+        var caption = new StackPanel { Orientation = Orientation.Vertical };
+        caption.Children.Add(_captionAdhikarana);
+        caption.Children.Add(_captionHeading);
+        caption.Children.Add(_captionMoola);
+        var captionBorder = new Border
+        {
+            BorderBrush = pal.Border,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 6, 0, 0),
+            Child = caption
+        };
+        _readerPaletteUpdaters.Add(p => captionBorder.BorderBrush = p.Border);
+        DockPanel.SetDock(captionBorder, Dock.Bottom);
+        tocDock.Children.Add(captionBorder);
+
+        // The section's adhikaraṇas: a sūtra text is read by them, and the grid
+        // cannot show them. A grantha with none leaves the room empty.
+        _adhikaranaPanel = new StackPanel { Orientation = Orientation.Vertical };
+        var adhScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = 160,
+            Content = _adhikaranaPanel
+        };
+        var adhHead = new TextBlock
+        {
+            Text = L.T("अधिकरणानि", "Adhikaraṇas"),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 2)
+        };
+        _readerPaletteUpdaters.Add(p => adhHead.Foreground = p.Muted);
+        var adhBlock = new StackPanel { Orientation = Orientation.Vertical };
+        adhBlock.Children.Add(adhHead);
+        adhBlock.Children.Add(adhScroll);
+        _adhikaranaBlock = new Border
+        {
+            BorderBrush = pal.Border,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 6, 0, 0),
+            Visibility = Visibility.Collapsed,
+            Child = adhBlock
+        };
+        _readerPaletteUpdaters.Add(p => { if (_adhikaranaBlock is not null) _adhikaranaBlock.BorderBrush = p.Border; });
+        DockPanel.SetDock(_adhikaranaBlock, Dock.Bottom);
+        tocDock.Children.Add(_adhikaranaBlock);
+
+        // The verses: their letter and the section's name as a sub-head, and the
+        // numbers in a grid below — the numbers scroll, the letter stays.
+        _verseLetter = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = pal.Accent,
+            Width = 26,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _verseSection = new TextBlock
+        {
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11.5,
+            Foreground = pal.Muted,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _readerPaletteUpdaters.Add(p =>
+        {
+            if (_verseLetter is not null) _verseLetter.Foreground = p.Accent;
+            if (_verseSection is not null) _verseSection.Foreground = p.Muted;
+        });
+        var verseHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        verseHead.Children.Add(_verseLetter);
+        verseHead.Children.Add(_verseSection);
+        DockPanel.SetDock(verseHead, Dock.Top);
+        tocDock.Children.Add(verseHead);
+
+        _tocGridPanel = new WrapPanel { Orientation = Orientation.Horizontal };
+        var gridScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = _tocGridPanel
+        };
+        tocDock.Children.Add(gridScroll);
 
         _tocPane = new Border
         {
