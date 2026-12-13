@@ -36,7 +36,7 @@ const val DEFAULT_LINE_SPACING = 1.55f
 /// *brahma* matches thousands of verses in one grantha alone, and every row
 /// holds the whole verse it was found in, so an unbounded answer ran to tens of
 /// thousands of verses and was killed for memory.
-const val SEARCH_ROWS_PER_BOOK = 100
+const val SEARCH_ROWS_PER_BOOK = 20
 
 /** Where a book was left: its chapter, how far that is, and the verse's label. */
 data class BookProgress(
@@ -172,14 +172,19 @@ class OfflineRepository(private val context: Context) {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
         val hits = ArrayList<GlobalSearchHit>()
+        // Every book the search opens, so its text can be let go again: the
+        // cache kept all forty, and one whole-grantha search left the whole
+        // corpus in memory — the app was killed a moment later.
+        val opened = ArrayList<String>()
         for (item in catalog) {
             val book = loadBook(item.file) ?: continue
+            opened.add(item.file)
             val teekaNames = book.teekaOptions.associate { it.id to it.nameSa }
-            // A word like *brahmа* matches thousands of verses in one grantha
+            // A word like *brahma* matches thousands of verses in one grantha
             // alone, and every row holds the whole verse it was found in: the
             // answer grew to tens of thousands of verses and the app was killed
-            // for memory — half a minute of nothing, then a crash. A hundred
-            // rows a grantha still name every grantha the word stands in.
+            // for memory — half a minute of nothing, then a crash. Twenty rows
+            // a grantha still name every grantha the word stands in.
             var rowsHere = 0
             thisBook@ for (ch in book.chapters) {
                 for (entry in ch.entries) {
@@ -209,6 +214,7 @@ class OfflineRepository(private val context: Context) {
                 }
             }
         }
+        for (file in opened) bookCache.remove(file)
         return hits
     }
 
