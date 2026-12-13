@@ -26,14 +26,23 @@ enum DevaChunks {
                     continue
                 }
                 var current = ""
+                var currentCount = 0
                 let parts = line.components(separatedBy: "। ")
                 for (i, part) in parts.enumerated() {
                     let piece = (i < parts.count - 1) ? (part + "।") : part
-                    if current.count + piece.count > maxPiece && !current.isEmpty {
+                    let pieceCount = piece.count
+                    if currentCount + pieceCount > maxPiece && !current.isEmpty {
                         result.append((paragraph, current))
                         current = piece
+                        currentCount = pieceCount
                     } else {
-                        current = current.isEmpty ? piece : (current + " " + piece)
+                        if current.isEmpty {
+                            current = piece
+                            currentCount = pieceCount
+                        } else {
+                            current += " " + piece
+                            currentCount += 1 + pieceCount
+                        }
                     }
                 }
                 if !current.isEmpty {

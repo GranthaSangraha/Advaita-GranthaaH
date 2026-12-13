@@ -1,12 +1,61 @@
 import SwiftUI
 import AppKit
 
-/// One row of the flat, whole-book reader list: a chapter's entry paired with
-/// the chapter it belongs to, so the reader can scroll across chapter
-/// boundaries without reloading a chapter at a time.
+/// One verse of the grantha in reading order: its entry with the chapter it
+/// belongs to, loaded once when the grantha opens so the reader can scroll
+/// across chapter boundaries without reloading a chapter at a time.
 struct FlatEntry: Equatable {
     let chapterNumber: Int
     let entry: EntryRecord
+}
+
+/// Which text of a verse a row carries.
+enum RowLayer: Equatable {
+    case moola
+    case bhashya
+    case teeka
+}
+
+/// One column of a row: a piece of one text of a verse, where it sits in that
+/// text, and whether it opens a paragraph — so its first piece carries the
+/// box's top corners, its last the bottom ones, and a paragraph break still
+/// reads as one.
+struct RowCell: Equatable {
+    let layer: RowLayer
+    let text: String
+    let piece: Int
+    let pieces: Int
+    let newParagraph: Bool
+}
+
+/// One piece of a text of a verse, and whether it opens a paragraph.
+struct RowPiece {
+    let text: String
+    let opensParagraph: Bool
+}
+
+/// One row of the reader: a piece of one verse's card — its mūla, a piece of
+/// its bhāṣya or ṭīkā, or a piece of each side by side.
+///
+/// The list is one row per piece rather than one row per verse, so both a
+/// verse and a word found in a long ṭīkā are a row the list *opens at*. That
+/// is what a grantha opened at its saved place needs: a jump made after the
+/// page exists reaches the verse two or three seconds late on macOS, while a
+/// row the list starts at is simply where the page begins.
+struct FlatRow: Equatable {
+    let chapterNumber: Int
+    let entry: EntryRecord
+    /// Where the verse sits among the grantha's verses, and how many there
+    /// are, for the card's percentage — the same number the library and the
+    /// other two apps show.
+    let verseIndex: Int
+    let verseCount: Int
+    /// The columns of this row, in the order the card draws them.
+    let cells: [RowCell]
+    /// Which row this is of its verse's rows, and how many the verse has, so
+    /// the first carries the card's top corners and the last the bottom ones.
+    let piece: Int
+    let pieces: Int
 }
 
 final class AppModel: ObservableObject {
@@ -29,45 +78,64 @@ final class AppModel: ObservableObject {
     @Published var padas: [String] = []
     @Published var activePada: String = ""
     @Published var toc: [TocItem] = []
-    @Published var flatEntries: [FlatEntry] = []
+    /// The rows the reader draws: one per piece of every verse, so a verse and
+    /// a word found in a long ṭīkā are both a row the list opens at.
+    @Published var flatRows: [FlatRow] = []
+    /// The row the list opens at — a position it starts at, given once when a
+    /// grantha opens and cleared once the page is there. It is the one thing a
+    /// jump after the page exists cannot do in time: a position reaches its
+    /// row, a jump made after the page exists lands two or three seconds late
+    /// on macOS (the handover measured it).
+    @Published private(set) var openRow: Int?
+    /// The row the reader asked to show: a jump after the page exists, made
+    /// with the reader's own `scrollTo`, which estimates the rows behind the
+    /// page instead of measuring them.
+    @Published private(set) var jumpRow: Int?
+    /// Bumped with every jump, so asking for the row the page already shows
+    /// moves it again (a value that does not change is not a change).
+    @Published private(set) var jumpToken: Int = 0
     @Published var activeEntryIndex: Int = 0
-    @Published var scrollTargetIndex: Int?
-    /// When the grantha was opened. A frame that reports the top of the page
-    /// is delivered in the first moments after it, before a jump has landed,
-    /// and taking it for the place would move both the record and the page.
-    private var openedAt: Date = .distantPast
 
-    /// The last place the reader was asked to show, whether or not it is still
-    /// a change: opening the verse it is already on has to jump again, and a
-    /// value that is cleared before being set again is not seen as a change.
-    private(set) var lastScrollRequest: Int?
-    /// Counts the jumps asked for. A place is not a change when it is asked
-    /// for twice, so the count is what the page watches: opening the same
-    /// verse again always moves it.
-    @Published private(set) var scrollRequestToken: Int = 0
+    /// The row the page is opening or jumping to. The first report after it is
+    /// the page arriving there — not the reader scrolling — so it never moves
+    /// the record. Every report after it is the reader, and does.
+    private var openingRow: Int?
+    /// The row the follow last reported at the top of the page, so a rebuild
+    /// of the rows keeps the verse being read where it is, and the footer steps
+    /// from there.
+    private var visibleRow: Int?
+
+    /// The verse being read — the one at the top of the page — so the footer
+    /// can step to the verse before it or after it.
+    var readingVerseIndex: Int? {
+        guard let row = visibleRow, row >= 0, row < flatRows.count else { return nil }
+        return flatRows[row].verseIndex
+    }
+
+    /// The grantha's verses in reading order, loaded once at open, so a layer
+    /// or ṭīkā change rebuilds the rows without going back to the database.
+    private var verses: [FlatEntry] = []
+    /// The first row of each verse, and the verse of the neighbouring
+    /// adhikaraṇa, so the card's arrows and the search resolve a verse in
+    /// constant time rather than searching the rows.
+    private var firstRowOfVerse: [Int] = []
+    private var prevAdhikaranaVerse: [Int?] = []
+    private var nextAdhikaranaVerse: [Int?] = []
+    /// True while a grantha is being opened: the layers and the ṭīkā that
+    /// `openBook` sets must not rebuild the rows before its verses exist.
+    private var isOpening = false
 
     @Published var showToc: Bool = true
-    @Published var sideBySide: Bool = true
-    @Published var showMoola: Bool = true
-    @Published var showBhashya: Bool = true
-    @Published var showTeeka: Bool = true
-    @Published var activeTeekaId: String = ""
+    @Published var sideBySide: Bool = true { didSet { rebuildRowsIfOpen() } }
+    @Published var showMoola: Bool = true { didSet { rebuildRowsIfOpen() } }
+    @Published var showBhashya: Bool = true { didSet { rebuildRowsIfOpen() } }
+    @Published var showTeeka: Bool = true { didSet { rebuildRowsIfOpen() } }
+    @Published var activeTeekaId: String = "" {
+        didSet { if oldValue != activeTeekaId { rebuildRowsIfOpen() } }
+    }
 
     @Published var showAaPanel: Bool = false
     @Published var showSearchSheet: Bool = false
-    /// The words around the match that was opened, shown at the head of the
-    /// verse so the reader does not have to hunt for it in a long ṭīkā.
-    @Published var openHitSnippet: String?
-    /// The verse and the piece of it that hold the words that were opened.
-    @Published var openHitEntryId: String?
-    @Published var hitChunkId: String?
-    /// How far into that piece the word sits (0 at its start, 1 at its end), so
-    /// the page lands on the word and not on the top of a long paragraph.
-    @Published var hitChunkFraction: Double = 0.5
-    /// Bumped each time a verse is opened from the search. Opening the same
-    /// result twice has to jump again, and a value that does not change is not
-    /// a change the reader reacts to.
-    @Published var hitScrollToken: Int = 0
 
     /// A search can be minimized to a small floating bar, which stays open
     /// while the page is used, and comes back on a click.
@@ -78,10 +146,28 @@ final class AppModel: ObservableObject {
     @Published var searchBarDragging: CGSize = .zero
 
     /// Opening the search from anywhere brings it back, even if it was
-    /// minimized, so the icon in the bar always shows the answer.
+    /// minimized, so the icon in the bar always shows the answer — searched
+    /// again if its hits were released when the answer was closed.
     func openSearch() {
         searchMinimized = false
         showSearchSheet = true
+        if searchHits.isEmpty, !isSearching,
+           searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 {
+            runSearch()
+        }
+    }
+
+    /// Close the search and release its answer.
+    ///
+    /// The hits are one per occurrence, not one per verse: two letters can sit
+    /// in hundreds of thousands of places across the forty granthas, and the
+    /// answer is not needed once it is closed. The query stays — the words it
+    /// marked in the page stay marked — and opening the search again searches
+    /// the same words again, which is what the reader sees.
+    func closeSearch() {
+        showSearchSheet = false
+        searchMinimized = false
+        searchHits = []
     }
     @Published var searchQuery: String = ""
     @Published var searchCurrentBookOnly: Bool = false
@@ -138,7 +224,13 @@ final class AppModel: ObservableObject {
     /// `layerId` is the ṭīkā a search hit was found in: opening such a hit
     /// shows that ṭīkā, which may not be the one open before, or may be off.
     /// `matchIndex` is which occurrence in that layer the result stood for, so
-    /// two results on the same word in one verse open on their own places.
+    /// two results on the same word in one verse open on their own pieces.
+    ///
+    /// A grantha opened over another starts its page's list at the row. A
+    /// place in the list already on the page is a jump — and a jump after a
+    /// page exists is not what a grantha opened at its place needs: it reaches
+    /// its verse two or three seconds late on macOS (the handover measured
+    /// it), while a list that opens at a row is there from its first layout.
     func openBook(
         _ bookId: String,
         chapter: Int? = nil,
@@ -149,6 +241,11 @@ final class AppModel: ObservableObject {
         matchIndex: Int = 0
     ) {
         guard let book = catalog.first(where: { $0.id == bookId }) else { return }
+        isOpening = true
+        defer { isOpening = false }
+        // A grantha opened over another is a new page's list, which starts at
+        // its row; the one already on the page is a jump.
+        let freshPage = activeBook?.id != bookId
         activeBook = book
         showBookmarks = false
         chapters = db.getChapters(bookId: bookId)
@@ -160,12 +257,8 @@ final class AppModel: ObservableObject {
         }
         if layer == "Bhashya" { showBhashya = true }
         if layer == "Moola" { showMoola = true }
-        openHitSnippet = nil
-        hitChunkId = nil
-        openHitEntryId = nil
-        openedAt = Date()
 
-        // Load every chapter's entries once into one flat, continuous list so the
+        // Load every chapter's entries once into one continuous list so the
         // reader can scroll across chapter boundaries without reloading.
         var flat: [FlatEntry] = []
         for ch in chapters {
@@ -173,62 +266,235 @@ final class AppModel: ObservableObject {
                 flat.append(FlatEntry(chapterNumber: ch.number, entry: entry))
             }
         }
-        flatEntries = flat
-
-        // Which piece of the verse the match is in. It has to be looked up in
-        // the list built above: the verse is in the book that is opening, not in
-        // the one that was open before it, which is still what a lookup before
-        // this point would search.
-        let verse = flat.first {
-            if let entryId { return $0.entry.entryId == entryId }
-            return $0.chapterNumber == (chapter ?? 1) && $0.entry.entryIndex == entryIndex
-        }?.entry
-        if let verse {
-            openHitEntryId = verse.entryId
-            let layerText: String
-            if layer == "Moola" {
-                layerText = verse.moola
-            } else if layer == "Bhashya" {
-                layerText = verse.bhashya
-            } else if let layerId {
-                layerText = verse.teekas[layerId] ?? ""
-            } else {
-                layerText = ""
-            }
-            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            // The mūla of a verse is drawn whole at the head of its card, so
-            // the verse itself is already the anchor; only a bhāṣya or a ṭīkā
-            // runs on for pages and needs the piece found for it.
-            if layer != "Moola", !layerText.isEmpty, !query.isEmpty,
-               let piece = DevaChunks.piece(holding: matchIndex, of: query, in: layerText) {
-                hitChunkId = "hit-\(verse.entryId)-\(piece.index)"
-                hitChunkFraction = piece.fraction
-            }
-        }
+        verses = flat
+        indexAdhikaranas()
+        flatRows = buildRows()
+        firstRowOfVerse = firstRowsByVerse()
 
         // The verse is what the library's card names: without it the reader
         // would open the grantha at its first verse, whatever the bar said.
         var targetChap = chapter ?? chapters.first?.number ?? 1
         var targetEntry = entryIndex
-        if let entryId, let at = flat.firstIndex(where: { $0.entry.entryId == entryId }) {
-            targetChap = flat[at].chapterNumber
-            targetEntry = flat[at].entry.entryIndex
+        var targetId: String?
+        if let entryId, let at = verses.firstIndex(where: { $0.entry.entryId == entryId }) {
+            targetChap = verses[at].chapterNumber
+            targetEntry = verses[at].entry.entryIndex
+            targetId = entryId
         }
-        loadReadingPosition(chapter: targetChap, entryIndex: targetEntry, scroll: true)
-        // After the verse is on the page: the reader now opens the piece the
-        // match is in, and lands on the word.
-        hitScrollToken += 1
+        let verseIndex = verses.firstIndex {
+            if let targetId { return $0.entry.entryId == targetId }
+            return $0.chapterNumber == targetChap && $0.entry.entryIndex == targetEntry
+        } ?? 0
+        refreshSidebar(
+            chapterNumber: verses[verseIndex].chapterNumber,
+            entryIndex: verses[verseIndex].entry.entryIndex,
+            padaHint: nil
+        )
+        activeEntryIndex = verses[verseIndex].entry.entryIndex
+
+        // The row the page opens at: the piece a search hit was found in, or
+        // the verse's first row. A word inside a long ṭīkā is exact with no
+        // scroll at all, because the word's own piece is a row.
+        var row = firstRowOfVerse[verseIndex]
+        if let layer, let found = searchedRow(verse: verseIndex, layer: layer, matchIndex: matchIndex) {
+            row = found
+        }
+        openingRow = row
+        visibleRow = row
+        if freshPage {
+            // A new page's list starts at the row: a position, not a jump.
+            openRow = row
+        } else {
+            // The same list, another place: the page exists, so it is shown.
+            jump(to: row)
+        }
+        saveReadingState(row: flatRows[row])
     }
 
-    /// Move the reading position to a chapter/entry, refresh the sidebar, and
-    /// (for a real navigation) scroll the flat reader to it.
-    private func loadReadingPosition(chapter: Int, entryIndex: Int, scroll: Bool) {
-        refreshSidebar(chapterNumber: chapter, entryIndex: entryIndex, padaHint: nil)
-        activeEntryIndex = entryIndex
-        if scroll, let idx = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex) {
-            requestScroll(to: idx)
+    /// The row holding the words of a search hit: the piece of the layer the
+    /// `matchIndex`-th occurrence sits in, as the search counted it.
+    private func searchedRow(verse verseIndex: Int, layer: String, matchIndex: Int) -> Int? {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        let entry = verses[verseIndex].entry
+        let rowLayer: RowLayer
+        let text: String
+        switch layer {
+        case "Bhashya":
+            rowLayer = .bhashya
+            text = entry.bhashya
+        case "Teeka":
+            rowLayer = .teeka
+            text = entry.teekas[activeTeekaId] ?? entry.teeka
+        default:
+            rowLayer = .moola
+            text = entry.moola
         }
-        saveReadingState(chapter: chapter, entryIndex: entryIndex)
+        guard !text.isEmpty,
+              let found = DevaChunks.piece(holding: matchIndex, of: query, in: text)
+        else { return nil }
+        return row(ofVerse: verseIndex, layer: rowLayer, piece: found.index)
+    }
+
+    /// The first row of a verse — the row its card begins at.
+    func firstRow(ofVerse verseIndex: Int) -> Int? {
+        guard verseIndex >= 0, verseIndex < firstRowOfVerse.count else { return nil }
+        return firstRowOfVerse[verseIndex]
+    }
+
+    /// The row of one piece of a verse, when that piece is drawn.
+    private func row(ofVerse verseIndex: Int, layer: RowLayer, piece: Int) -> Int? {
+        guard let start = firstRow(ofVerse: verseIndex) else { return nil }
+        var i = start
+        while i < flatRows.count, flatRows[i].verseIndex == verseIndex {
+            if flatRows[i].cells.contains(where: { $0.layer == layer && $0.piece == piece }) {
+                return i
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    /// The first row of every verse: the rows are contiguous per verse, so
+    /// this is one pass over them.
+    private func firstRowsByVerse() -> [Int] {
+        var first = Array(repeating: 0, count: verses.count)
+        for (rowIndex, row) in flatRows.enumerated() where row.piece == 0 {
+            first[row.verseIndex] = rowIndex
+        }
+        return first
+    }
+
+    /// The runs of one adhikaraṇa, and for each verse the neighbouring run's
+    /// first verse, so the card's ↑ ↓ arrows cost nothing while scrolling.
+    private func indexAdhikaranas() {
+        let n = verses.count
+        prevAdhikaranaVerse = Array(repeating: nil, count: n)
+        nextAdhikaranaVerse = Array(repeating: nil, count: n)
+        guard n > 0 else { return }
+
+        var runs: [(name: String, start: Int)] = []
+        for i in 0..<n where i == 0 || verses[i].entry.adhikarana != verses[i - 1].entry.adhikarana {
+            runs.append((verses[i].entry.adhikarana, i))
+        }
+        for r in 0..<runs.count where !runs[r].name.isEmpty {
+            var prev: Int?
+            var j = r - 1
+            while j >= 0 {
+                if !runs[j].name.isEmpty && runs[j].name != runs[r].name {
+                    prev = runs[j].start
+                    break
+                }
+                j -= 1
+            }
+            var next: Int?
+            var k = r + 1
+            while k < runs.count {
+                if !runs[k].name.isEmpty && runs[k].name != runs[r].name {
+                    next = runs[k].start
+                    break
+                }
+                k += 1
+            }
+            let end = (r + 1 < runs.count) ? runs[r + 1].start : n
+            for i in runs[r].start..<end {
+                prevAdhikaranaVerse[i] = prev
+                nextAdhikaranaVerse[i] = next
+            }
+        }
+    }
+
+    /// The rows the reader draws: one per piece of every verse, from the
+    /// layers that are shown, so a verse's card is drawn as its pieces are —
+    /// its first row carries the card's top, its last the bottom.
+    private func buildRows() -> [FlatRow] {
+        var rows: [FlatRow] = []
+        let count = verses.count
+        for (verseIndex, verse) in verses.enumerated() {
+            let entry = verse.entry
+            let moola = shownPieces(showMoola, entry.moola)
+            let bhashya = shownPieces(showBhashya, entry.bhashya)
+            let teekaText = entry.teekas[activeTeekaId] ?? entry.teeka
+            let teeka = shownPieces(showTeeka, teekaText)
+
+            var columns: [[RowCell]] = []
+            columns += moola.enumerated().map { piece, cut in
+                [RowCell(layer: .moola, text: cut.text, piece: piece, pieces: moola.count,
+                         newParagraph: cut.opensParagraph)]
+            }
+            if sideBySide && !bhashya.isEmpty && !teeka.isEmpty {
+                // The bhāṣya and the ṭīkā stay side by side: one row per
+                // piece of whichever of the two runs on longer.
+                for piece in 0..<max(bhashya.count, teeka.count) {
+                    var cells: [RowCell] = []
+                    if piece < bhashya.count {
+                        let cut = bhashya[piece]
+                        cells.append(RowCell(layer: .bhashya, text: cut.text, piece: piece,
+                                             pieces: bhashya.count, newParagraph: cut.opensParagraph))
+                    }
+                    if piece < teeka.count {
+                        let cut = teeka[piece]
+                        cells.append(RowCell(layer: .teeka, text: cut.text, piece: piece,
+                                             pieces: teeka.count, newParagraph: cut.opensParagraph))
+                    }
+                    columns.append(cells)
+                }
+            } else {
+                columns += bhashya.enumerated().map { piece, cut in
+                    [RowCell(layer: .bhashya, text: cut.text, piece: piece, pieces: bhashya.count,
+                             newParagraph: cut.opensParagraph)]
+                }
+                columns += teeka.enumerated().map { piece, cut in
+                    [RowCell(layer: .teeka, text: cut.text, piece: piece, pieces: teeka.count,
+                             newParagraph: cut.opensParagraph)]
+                }
+            }
+            // A verse with nothing shown keeps its card, so the header, the
+            // bookmark and the arrows still stand where the verse is.
+            if columns.isEmpty { columns = [[]] }
+
+            let pieces = columns.count
+            for (piece, cells) in columns.enumerated() {
+                rows.append(FlatRow(
+                    chapterNumber: verse.chapterNumber,
+                    entry: entry,
+                    verseIndex: verseIndex,
+                    verseCount: count,
+                    cells: cells,
+                    piece: piece,
+                    pieces: pieces
+                ))
+            }
+        }
+        return rows
+    }
+
+    /// The pieces of one text of a verse, when that text is shown, each with
+    /// whether it opens a paragraph of the text.
+    private func shownPieces(_ shown: Bool, _ text: String) -> [RowPiece] {
+        guard shown, !text.isEmpty else { return [] }
+        var previous: Int?
+        return DevaChunks.split(text).map { cut in
+            let opens = previous != nil && previous != cut.paragraph
+            previous = cut.paragraph
+            return RowPiece(text: cut.text, opensParagraph: opens)
+        }
+    }
+
+    /// Rebuild the rows when a layer or the ṭīkā changes, keeping the verse
+    /// that was at the top of the page at the top of the page.
+    private func rebuildRowsIfOpen() {
+        guard !isOpening, activeBook != nil, !verses.isEmpty else { return }
+        rebuildRows()
+    }
+
+    private func rebuildRows() {
+        let anchored = visibleRow.flatMap { $0 < flatRows.count ? flatRows[$0].verseIndex : nil }
+        flatRows = buildRows()
+        firstRowOfVerse = firstRowsByVerse()
+        if let anchored, let start = firstRow(ofVerse: anchored) {
+            jump(to: start)
+        }
     }
 
     /// Rebuild the chapter's toc + pada pills and pick the active pada.
@@ -249,132 +515,131 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Flat index of a chapter-local (chapter, entryIndex) position.
-    func flatIndexOfEntry(chapterNumber: Int, entryIndex: Int) -> Int? {
-        flatEntries.firstIndex { $0.chapterNumber == chapterNumber && $0.entry.entryIndex == entryIndex }
+    /// Flat index of a chapter-local (chapter, entryIndex) position: the row
+    /// its card begins at, which is what a toc item opens.
+    func rowOfEntry(chapterNumber: Int, entryIndex: Int) -> Int? {
+        guard let verseIndex = verses.firstIndex(where: {
+            $0.chapterNumber == chapterNumber && $0.entry.entryIndex == entryIndex
+        }) else { return nil }
+        return firstRow(ofVerse: verseIndex)
     }
 
-    private func firstFlatIndexOfChapter(_ chapterNumber: Int) -> Int? {
-        flatEntries.firstIndex { $0.chapterNumber == chapterNumber }
+    private func firstRowOfChapter(_ chapterNumber: Int) -> Int? {
+        guard let verseIndex = verses.firstIndex(where: { $0.chapterNumber == chapterNumber }) else { return nil }
+        return firstRow(ofVerse: verseIndex)
     }
 
-    /// Ask the reader to scroll to a flat index. Forces the change notification
-    /// when re-selecting the current target so a jump is never swallowed.
-    private func requestScroll(to flatIndex: Int) {
-        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
-        lastScrollRequest = flatIndex
-        scrollRequestToken += 1
-        if scrollTargetIndex == flatIndex {
-            scrollTargetIndex = nil
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.scrollTargetIndex == nil else { return }
-                self.scrollTargetIndex = flatIndex
-            }
-        } else {
-            scrollTargetIndex = flatIndex
-        }
-    }
-
-    private func saveReadingState(chapter: Int, entryIndex: Int) {
+    /// Write the place reading has reached, from the row at the top of the
+    /// page: the verse it belongs to, with the grantha's own unit line, the
+    /// library's percentage and the verse the card opens.
+    private func saveReadingState(row: FlatRow) {
         guard let book = activeBook else { return }
+        let chapter = row.chapterNumber
+        let entryIndex = row.entry.entryIndex
         let rs = ReadingState(bookId: book.id, chapterNumber: chapter, entryIndex: entryIndex)
         if readingState != rs {
             db.saveReadingState(rs)
             readingState = rs
         }
-        // How far the book has been read: the verse's place among its entries.
+        // How far the book has been read: the verse's place among its verses.
         // A verse is one entry, so its ordinal is the fraction read.
-        if let flat = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex), !flatEntries.isEmpty {
-            let percent = max(1, min(100, ((flat + 1) * 100) / flatEntries.count))
-            // Where it stopped, in the grantha's own units and short enough
-            // for one line: १ अ. · १ ब्र. · २ मं.
-            let verse = flatEntries[flat].entry
-            let heading = PositionLabel.sa(
-                chapterNumber: chapter,
-                chapterUnit: SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0,
-                heading: verse.heading
+        let percent = max(1, min(100, ((row.verseIndex + 1) * 100) / max(1, row.verseCount)))
+        // Where it stopped, in the grantha's own units and short enough
+        // for one line: १ अ. · १ ब्र. · २ मं.
+        let heading = PositionLabel.sa(
+            chapterNumber: chapter,
+            chapterUnit: SanskritFormat.divisionTerms(bookId: book.id, collection: book.collection).0,
+            heading: row.entry.heading
+        )
+        let known = bookProgress[book.id]
+        if known?.percent != percent || known?.heading != heading {
+            db.saveBookProgress(
+                book.id,
+                chapter: chapter,
+                percent: percent,
+                heading: heading,
+                entryId: row.entry.entryId
             )
-            let known = bookProgress[book.id]
-            if known?.percent != percent || known?.heading != heading {
-                db.saveBookProgress(
-                    book.id,
-                    chapter: chapter,
-                    percent: percent,
-                    heading: heading,
-                    entryId: verse.entryId
-                )
-                bookProgress[book.id] = BookProgress(
-                    chapter: chapter,
-                    percent: percent,
-                    heading: heading,
-                    entryId: verse.entryId
-                )
+            bookProgress[book.id] = BookProgress(
+                chapter: chapter,
+                percent: percent,
+                heading: heading,
+                entryId: row.entry.entryId
+            )
+        }
+    }
+
+    /// Called by the reader as the page moves. The row at the top of the page
+    /// names the verse being read: the sidebar follows it and the place is
+    /// written — this never schedules a scroll of its own.
+    ///
+    /// The first report after an open is the page arriving at the row it was
+    /// opened at (or, at the very end of a grantha, the last row it can show).
+    /// The record is already at the open's verse, so that report is not the
+    /// reader and never moves it; every report after it is, and does.
+    func noteTopRow(_ rowIndex: Int) {
+        guard rowIndex >= 0, rowIndex < flatRows.count else { return }
+        visibleRow = rowIndex
+        if openingRow != nil {
+            openingRow = nil
+            // The page is where it was opened: the position has done its work
+            // and is cleared, so nothing drags the page back to it later.
+            openRow = nil
+            return
+        }
+        let row = flatRows[rowIndex]
+        if row.chapterNumber != activeChapterNum {
+            activeEntryIndex = row.entry.entryIndex
+            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
+        } else if activeEntryIndex != row.entry.entryIndex {
+            activeEntryIndex = row.entry.entryIndex
+            if !row.entry.subSection.isEmpty, activePada != row.entry.subSection {
+                activePada = row.entry.subSection
             }
         }
+        saveReadingState(row: row)
     }
 
-    /// Record the place the page was opened at, once the jump has landed.
-    ///
-    /// The frame that reports the top of the page is delivered before a jump,
-    /// even with the frames ignored: it was queued before, so it writes the top
-    /// over the place the card named. The place the page was opened at is
-    /// known, so it is written back after the jump — where reading is.
-    func recordPlace(_ flatIndex: Int) {
-        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
-        let row = flatEntries[flatIndex]
-        activeChapterNum = row.chapterNumber
-        activeEntryIndex = row.entry.entryIndex
-        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
-    }
-
-    /// Called by the reader as the user scrolls. Highlights the row at the top of
-    /// the viewport, refreshes the sidebar when the visible chapter changes, and
-    /// remembers the position — but never schedules a programmatic scroll.
-    func noteVisibleFlatIndex(_ flatIndex: Int) {
-        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
-        // The first reports after an open come from the top of a page that has
-        // not been jumped yet: they are not where reading is, and they put both
-        // the record and the page back.
-        guard Date().timeIntervalSince(openedAt) > 1.5 else { return }
-        let row = flatEntries[flatIndex]
-
-        if activeEntryIndex != row.entry.entryIndex {
-            activeEntryIndex = row.entry.entryIndex
-        }
-
-        if row.chapterNumber != activeChapterNum {
-            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
-        } else if !row.entry.subSection.isEmpty, activePada != row.entry.subSection {
-            activePada = row.entry.subSection
-        }
-
-        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
-    }
-
-    /// Jump to the entry at `flatIndex` (every sidebar / arrow jump goes here).
-    func selectFlatEntry(_ flatIndex: Int) {
-        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
-        let row = flatEntries[flatIndex]
+    /// Show the row at `rowIndex` — every sidebar, arrow, toc and search jump
+    /// ends here.
+    func selectRow(_ rowIndex: Int) {
+        guard rowIndex >= 0, rowIndex < flatRows.count else { return }
+        let row = flatRows[rowIndex]
         activeEntryIndex = row.entry.entryIndex
         if row.chapterNumber != activeChapterNum {
             refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
         } else if !row.entry.subSection.isEmpty {
             activePada = row.entry.subSection
         }
-        requestScroll(to: flatIndex)
-        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
+        jump(to: rowIndex)
+        saveReadingState(row: row)
+    }
+
+    /// Jump the page to a row, once it exists. The reader estimates the rows
+    /// behind the page instead of measuring them, and the count makes the same
+    /// row a change again.
+    ///
+    /// The position a new page's list opens at is cleared: a jump takes over
+    /// from it, so nothing drags the page back to the verse it opened at.
+    private func jump(to rowIndex: Int) {
+        guard rowIndex >= 0, rowIndex < flatRows.count else { return }
+        openingRow = rowIndex
+        visibleRow = rowIndex
+        openRow = nil
+        jumpRow = rowIndex
+        jumpToken += 1
     }
 
     func selectChapter(_ chapterNumber: Int) {
-        guard let idx = firstFlatIndexOfChapter(chapterNumber) else { return }
-        selectFlatEntry(idx)
+        guard let idx = firstRowOfChapter(chapterNumber) else { return }
+        selectRow(idx)
     }
 
     func selectPada(_ pada: String) {
         activePada = pada
         if let first = toc.first(where: { $0.subSection == pada }),
-           let idx = flatIndexOfEntry(chapterNumber: activeChapterNum, entryIndex: first.entryIndex) {
-            selectFlatEntry(idx)
+           let idx = rowOfEntry(chapterNumber: activeChapterNum, entryIndex: first.entryIndex) {
+            selectRow(idx)
         }
     }
 
@@ -398,74 +663,55 @@ final class AppModel: ObservableObject {
         return chapters[idx - 1].number
     }
 
-    func hasPrevEntry(flatIndex: Int) -> Bool {
-        flatIndex > 0
+    func hasPrevEntry(verse: Int) -> Bool {
+        verse > 0
     }
 
-    func jumpToPrevEntry(flatIndex: Int) {
-        guard flatIndex > 0, flatIndex < flatEntries.count else { return }
-        selectFlatEntry(flatIndex - 1)
-    }
-
-    func prevAdhikaranaIndex(flatIndex: Int) -> Int? {
-        guard flatIndex > 0, flatIndex < flatEntries.count else { return nil }
-        let curAdh = flatEntries[flatIndex].entry.adhikarana
-        var i = flatIndex - 1
-        while i >= 0 {
-            let adh = flatEntries[i].entry.adhikarana
-            if !adh.isEmpty && adh != curAdh {
-                // Jump to the first entry of that previous Adhikaranam.
-                var start = i
-                while start > 0 && flatEntries[start - 1].entry.adhikarana == adh {
-                    start -= 1
-                }
-                return start
-            }
-            i -= 1
-        }
-        return nil
-    }
-
-    func hasPrevAdhikarana(flatIndex: Int) -> Bool {
-        prevAdhikaranaIndex(flatIndex: flatIndex) != nil
-    }
-
-    func jumpToPrevAdhikarana(flatIndex: Int) {
-        if let prevIdx = prevAdhikaranaIndex(flatIndex: flatIndex) {
-            selectFlatEntry(prevIdx)
+    func jumpToPrevEntry(verse: Int) {
+        if let idx = firstRow(ofVerse: verse - 1) {
+            selectRow(idx)
         }
     }
 
-    func hasNextEntry(flatIndex: Int) -> Bool {
-        flatIndex + 1 < flatEntries.count
+    func prevAdhikaranaRow(verse: Int) -> Int? {
+        guard verse >= 0, verse < prevAdhikaranaVerse.count,
+              let target = prevAdhikaranaVerse[verse] else { return nil }
+        return firstRow(ofVerse: target)
     }
 
-    func jumpToNextEntry(flatIndex: Int) {
-        guard flatIndex + 1 < flatEntries.count else { return }
-        selectFlatEntry(flatIndex + 1)
+    func hasPrevAdhikarana(verse: Int) -> Bool {
+        prevAdhikaranaRow(verse: verse) != nil
     }
 
-    func nextAdhikaranaIndex(flatIndex: Int) -> Int? {
-        guard flatIndex < flatEntries.count else { return nil }
-        let curAdh = flatEntries[flatIndex].entry.adhikarana
-        var i = flatIndex + 1
-        while i < flatEntries.count {
-            let adh = flatEntries[i].entry.adhikarana
-            if !adh.isEmpty && adh != curAdh {
-                return i
-            }
-            i += 1
+    func jumpToPrevAdhikarana(verse: Int) {
+        if let idx = prevAdhikaranaRow(verse: verse) {
+            selectRow(idx)
         }
-        return nil
     }
 
-    func hasNextAdhikarana(flatIndex: Int) -> Bool {
-        nextAdhikaranaIndex(flatIndex: flatIndex) != nil
+    func hasNextEntry(verse: Int) -> Bool {
+        verse + 1 < verses.count
     }
 
-    func jumpToNextAdhikarana(flatIndex: Int) {
-        if let nextIdx = nextAdhikaranaIndex(flatIndex: flatIndex) {
-            selectFlatEntry(nextIdx)
+    func jumpToNextEntry(verse: Int) {
+        if let idx = firstRow(ofVerse: verse + 1) {
+            selectRow(idx)
+        }
+    }
+
+    func nextAdhikaranaRow(verse: Int) -> Int? {
+        guard verse >= 0, verse < nextAdhikaranaVerse.count,
+              let target = nextAdhikaranaVerse[verse] else { return nil }
+        return firstRow(ofVerse: target)
+    }
+
+    func hasNextAdhikarana(verse: Int) -> Bool {
+        nextAdhikaranaRow(verse: verse) != nil
+    }
+
+    func jumpToNextAdhikarana(verse: Int) {
+        if let idx = nextAdhikaranaRow(verse: verse) {
+            selectRow(idx)
         }
     }
 
@@ -501,7 +747,15 @@ final class AppModel: ObservableObject {
 
     func closeBookToLibrary() {
         activeBook = nil
-        flatEntries = []
+        flatRows = []
+        verses = []
+        firstRowOfVerse = []
+        prevAdhikaranaVerse = []
+        nextAdhikaranaVerse = []
+        openRow = nil
+        jumpRow = nil
+        openingRow = nil
+        visibleRow = nil
         toc = []
         padas = []
         chapters = []
