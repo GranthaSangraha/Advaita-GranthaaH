@@ -6,6 +6,10 @@ private let githubURL = URL(string: "https://github.com/GranthaSangraha/Advaita-
 
 private let collectionIDs: [String] = ["prasthana", "prakarana", "stotra", "shishya"]
 
+/// How much of a row has to be on the page before it can be the row at the
+/// top: a line's half, so a sliver left by a jump's correction never counts.
+private let minVisibleLine: CGFloat = 8
+
 /// Coordinate space of the reader's scrolling viewport (origin = top-left of
 /// the visible area, so a row's frame turns negative as the user scrolls).
 private let readerScrollSpace = "readerScrollViewport"
@@ -921,11 +925,17 @@ struct ReaderView: View {
     /// of the viewport names the verse being read, so the sidebar follows it
     /// and the place is written. It never schedules a scroll of its own, so
     /// the page is only ever moved by the position it opens or jumps at.
+    ///
+    /// A row counts as the top only when a real part of it is on the page: a
+    /// jump estimates and then corrects, and it leaves the verse before the
+    /// target a sliver of a line above the fold — taking that sliver for the
+    /// top wrote the verse before the one the reader had gone to, so a grantha
+    /// opened again landed one verse back.
     private func handleEntryFrames(_ frames: [Int: CGRect]) {
         guard !frames.isEmpty else { return }
         let ordered = frames.sorted { $0.value.minY < $1.value.minY }
         guard let first = ordered.first else { return }
-        let top = ordered.first(where: { $0.value.maxY > 1 }) ?? first
+        let top = ordered.first(where: { $0.value.maxY > minVisibleLine }) ?? first
         if top.key != tracker.lastTopRow {
             tracker.lastTopRow = top.key
             DispatchQueue.main.async { model.noteTopRow(top.key) }
