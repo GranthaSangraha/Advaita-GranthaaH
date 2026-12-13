@@ -2074,7 +2074,10 @@ private fun NavigatorContent(
 }
 
 /** The room between two parts of the pane. */
-private fun spacer(height: Dp) = Spacer(Modifier.height(height))
+@Composable
+private fun spacer(height: Dp) {
+    Spacer(Modifier.height(height))
+}
 
 /** One level of the pane: its letter pinned at the left, and its numbers in a
  *  scrolling row beside it — the letter never scrolls away. */
