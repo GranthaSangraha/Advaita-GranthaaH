@@ -62,7 +62,6 @@ public partial class MainWindow : Window
     private ReaderCardContext? _readerCardContext;
     private ListBox? _entriesListBox;
     private List<object> _readerItems = [];
-    private ListBox? _tocListBox;
     private List<TocItem> _tocItems = [];
     private Border? _tocPane;
     private Border? _teekaBar;
@@ -760,7 +759,6 @@ public partial class MainWindow : Window
         _readerCardContext = null;
         _entriesListBox = null;
         _readerItems = [];
-        _tocListBox = null;
         _tocItems = [];
         _tocGridPanel = null;
         _adhikaranaPanel = null;
