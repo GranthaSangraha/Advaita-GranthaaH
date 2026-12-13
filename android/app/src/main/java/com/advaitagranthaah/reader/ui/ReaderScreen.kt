@@ -513,7 +513,6 @@ fun ReaderScreen(
         val targetIndex = flatEntries.indexOfFirst { it.entry.id == targetId }
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
-            pendingScrollEntryId = null
             // The place is where the page opened, whatever a frame reports
             // before the scroll has landed: it is written after the page has
             // settled, so the card says where reading actually is.
@@ -522,6 +521,10 @@ fun ReaderScreen(
             // The verse is on the page; its matched line may still be a
             // pageful down inside a long ṭīkā.
             jumpToHitLine()
+            // Cleared last: clearing it before cancelled this effect half way
+            // through, so the place was never written and the hit's line was
+            // never centred.
+            pendingScrollEntryId = null
         }
     }
 
@@ -530,13 +533,18 @@ fun ReaderScreen(
         if (hitJumpTick > 0) jumpToHitLine()
     }
 
-    // Initial position: the saved verse if any, otherwise the start of the
-    // initial chapter.
-    LaunchedEffect(book.id, initialEntryId, initialChapter) {
-        val targetIndex = if (initialEntryId != null) {
-            flatEntries.indexOfFirst { it.entry.id == initialEntryId }
+    // Where the page opens is settled once, when the grantha does. The chapter
+    // is written back as reading goes on, so keying this on it ran the opening
+    // again as soon as the page reached another chapter: a verse touched there
+    // sent the page to that chapter's first verse — the first tap after
+    // choosing a section opened at 4.1 instead of the verse touched, once.
+    val openingChapter = remember(book.id) { initialChapter }
+    val openingEntryId = remember(book.id) { initialEntryId }
+    LaunchedEffect(book.id) {
+        val targetIndex = if (openingEntryId != null) {
+            flatEntries.indexOfFirst { it.entry.id == openingEntryId }
         } else {
-            flatEntries.indexOfFirst { it.chapterNumber == initialChapter }
+            flatEntries.indexOfFirst { it.chapterNumber == openingChapter }
         }
         if (targetIndex >= 0) listState.scrollToItem(targetIndex)
     }
