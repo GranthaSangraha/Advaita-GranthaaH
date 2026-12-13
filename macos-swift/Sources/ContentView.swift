@@ -1479,7 +1479,12 @@ struct EntryRowView: View {
                         .lineSpacing(lineSpacing)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, index == 0 ? 0 : lineSpacing + 6)
+                        // A ṭīkā as broken by its edition has a paragraph
+                        // after almost every sentence, so the gap is half the
+                        // line spacing and a little, not a whole line: a gap
+                        // that could be set as wide as the line looked like
+                        // the line spacing itself, doubled.
+                        .padding(.top, index == 0 ? 0 : lineSpacing / 2 + 3)
                 }
             }
         }
