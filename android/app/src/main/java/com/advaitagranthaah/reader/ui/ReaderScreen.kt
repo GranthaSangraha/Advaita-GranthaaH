@@ -1646,8 +1646,8 @@ fun ReaderScreen(
                     activeSubSection = visibleFlat?.entry?.subSection,
                     activeEntryId = visibleFlat?.entry?.id,
                     onSelectEntry = { chapNum, entryId ->
-                        scope.launch { drawerState.close() }
                         jumpToEntryInChapter(chapNum, entryId)
+                        scope.launch { drawerState.close() }
                     }
                 )
             }
@@ -1933,7 +1933,11 @@ private fun NavigatorContent(
         .distinctBy { it.adhikarana }
 
     val gridState = rememberLazyGridState()
-    LaunchedEffect(activeEntryId, gridEntries) {
+    // Only the page moves the grid: a section change must not slide the boxes
+    // under the finger — the first tap after choosing a section landed on the
+    // box the scroll had moved into place, which opened the section's first
+    // verse instead of the one that was touched.
+    LaunchedEffect(activeEntryId) {
         val at = gridEntries.indexOfFirst { it.id == activeEntryId }
         if (at >= 0) gridState.scrollToItem(at)
     }
@@ -2047,7 +2051,7 @@ private fun NavigatorContent(
                             text = entry.adhikarana,
                             fontFamily = GranthaSerifFamily,
                             fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -2146,7 +2150,7 @@ private fun PaneNumberBox(
             text = label,
             fontFamily = GranthaSerifFamily,
             fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
             maxLines = 1
