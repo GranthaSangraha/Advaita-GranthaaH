@@ -802,7 +802,7 @@ struct ReaderView: View {
                 .padding(.bottom, 8)
             }
             .onAppear { followToc(proxy, items: items) }
-            .onChange(of: model.activeEntryIndex) { _ in followToc(proxy, items: items) }
+            .onChange(of: model.activeEntryIndex) { followToc(proxy, items: items) }
         }
     }
 
@@ -1202,7 +1202,7 @@ struct ReaderView: View {
                         .id(book.id)
                         .coordinateSpace(name: readerScrollSpace)
                         .scrollPosition(id: openPosition, anchor: .top)
-                        .onChange(of: model.jumpToken) { _ in
+                        .onChange(of: model.jumpToken) {
                             guard let row = model.jumpRow else { return }
                             proxy.scrollTo(row, anchor: .top)
                         }
@@ -1210,10 +1210,10 @@ struct ReaderView: View {
                             handleEntryFrames(frames, proxy)
                         }
                         .onAppear { noteOpening() }
-                        .onChange(of: model.openRow) { value in
+                        .onChange(of: model.openRow) { _, value in
                             if value != nil { noteOpening() }
                         }
-                        .onChange(of: model.jumpToken) { _ in noteOpening() }
+                        .onChange(of: model.jumpToken) { noteOpening() }
                     }
 
                     // Fixed reader footer: the verse before and the verse after
@@ -1617,7 +1617,7 @@ struct AaPopover: View {
                         .font(uiFont(12))
                         .foregroundColor(pal.muted)
                     Slider(value: $model.prefs.sepiaWarmth, in: 0...1, step: 0.05)
-                        .onChange(of: model.prefs.sepiaWarmth) { _ in model.savePrefs() }
+                        .onChange(of: model.prefs.sepiaWarmth) { model.savePrefs() }
                 }
             }
 
@@ -1626,7 +1626,7 @@ struct AaPopover: View {
                     .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Slider(value: $model.prefs.fontSize, in: 14...30, step: 1)
-                    .onChange(of: model.prefs.fontSize) { _ in model.savePrefs() }
+                    .onChange(of: model.prefs.fontSize) { model.savePrefs() }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -1634,7 +1634,7 @@ struct AaPopover: View {
                     .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Slider(value: $model.prefs.lineSpacing, in: 2...14, step: 1)
-                    .onChange(of: model.prefs.lineSpacing) { _ in model.savePrefs() }
+                    .onChange(of: model.prefs.lineSpacing) { model.savePrefs() }
             }
         }
         .padding(16)
@@ -1695,12 +1695,12 @@ struct SearchSheetView: View {
                     .background(pal.bg)
                     .cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
-                    .onChange(of: model.searchQuery) { _ in model.scheduleSearch() }
+                    .onChange(of: model.searchQuery) { model.scheduleSearch() }
 
                 if model.activeBook != nil {
                     Toggle(t("अस्मिन् ग्रन्थे", "This text only"), isOn: $model.searchCurrentBookOnly)
                         .font(uiFont(12))
-                        .onChange(of: model.searchCurrentBookOnly) { _ in model.runSearch() }
+                        .onChange(of: model.searchCurrentBookOnly) { model.runSearch() }
                 }
 
                 // Minimize keeps the search open as a small floating bar, so
