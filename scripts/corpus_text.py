@@ -41,6 +41,8 @@ SPACE_BEFORE_WESTERN = re.compile(r"[ \u00A0]+(?=[,;|])")
 # A gloss's dash: the break after it is a space, and the dash a small hyphen.
 GLOSS_DASH_BREAK = re.compile(r"[ \u00A0]*[\u2014\u2013][ \u00A0]*\n[ \u00A0]*")
 GLOSS_DASH = re.compile(r"[ \u00A0]*[\u2014\u2013][ \u00A0]*")
+# The hyphen of a gloss stands between spaces: ``word - word``.
+GLOSS_HYPHEN = re.compile(r"(?<![ \u00A0\n])-[ \u00A0]+")
 DANDA = "।॥"
 # The fields that hold a ṭīkā per key.
 PROSE_MAP_FIELDS = {"teekas"}
@@ -52,6 +54,7 @@ COUNT_KEYS = (
     "daṇḍa spaces made non-breaking",
     "line breaks after a gloss's dash joined",
     "gloss dashes made hyphens",
+    "spaces put before a gloss's hyphen",
 )
 
 counts = {key: 0 for key in COUNT_KEYS}
@@ -65,6 +68,8 @@ def tighten(text: str) -> str:
     counts["line breaks after a gloss's dash joined"] += added
     text, added = GLOSS_DASH.subn("- ", text)
     counts["gloss dashes made hyphens"] += added
+    text, added = GLOSS_HYPHEN.subn(" - ", text)
+    counts["spaces put before a gloss's hyphen"] += added
     text, added = SPACE_AFTER_DANDA_NUMBER.subn(r"\1", text)
     counts["spaces removed after a daṇḍa before a number"] += added
     text, added = SPACE_BEFORE_WESTERN.subn("", text)
