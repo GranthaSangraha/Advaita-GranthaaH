@@ -627,6 +627,11 @@ struct BookCard: View {
 /// the view never needs to redraw from these values.
 private final class ReaderScrollTracker: ObservableObject {
     var lastTopRow: Int = -1
+    /// The row the page was opened or jumped at, until it has landed there.
+    var opening: Int?
+    /// One correction is enough: at the end of a grantha the row cannot be at
+    /// the top, and asking again would never land it.
+    var corrected = false
 }
 
 struct ReaderView: View {
@@ -931,15 +936,39 @@ struct ReaderView: View {
     /// target a sliver of a line above the fold — taking that sliver for the
     /// top wrote the verse before the one the reader had gone to, so a grantha
     /// opened again landed one verse back.
-    private func handleEntryFrames(_ frames: [Int: CGRect]) {
+    private func handleEntryFrames(_ frames: [Int: CGRect], _ proxy: ScrollViewProxy) {
         guard !frames.isEmpty else { return }
         let ordered = frames.sorted { $0.value.minY < $1.value.minY }
         guard let first = ordered.first else { return }
         let top = ordered.first(where: { $0.value.maxY > minVisibleLine }) ?? first
+
+        // The page must open at the verse's *first* row: a position estimates
+        // its landing, so if the first layout leaves it a few rows away, one
+        // scroll puts it there — once per open, and only near the row, so a
+        // jump is never made across a page.
+        if let opening = tracker.opening {
+            if top.key == opening {
+                tracker.opening = nil
+            } else if !tracker.corrected, abs(top.key - opening) <= 40 {
+                tracker.corrected = true
+                proxy.scrollTo(opening, anchor: .top)
+                return
+            } else {
+                tracker.opening = nil
+            }
+        }
+
         if top.key != tracker.lastTopRow {
             tracker.lastTopRow = top.key
             DispatchQueue.main.async { model.noteTopRow(top.key) }
         }
+    }
+
+    /// The row the page is opening or jumping at, remembered for the landing.
+    private func noteOpening() {
+        guard let row = model.openRow ?? model.jumpRow else { return }
+        tracker.opening = row
+        tracker.corrected = false
     }
 
     /// One row of the reader: a piece of a verse's card — its mūla, a piece
@@ -1178,8 +1207,13 @@ struct ReaderView: View {
                             proxy.scrollTo(row, anchor: .top)
                         }
                         .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
-                            handleEntryFrames(frames)
+                            handleEntryFrames(frames, proxy)
                         }
+                        .onAppear { noteOpening() }
+                        .onChange(of: model.openRow) { value in
+                            if value != nil { noteOpening() }
+                        }
+                        .onChange(of: model.jumpToken) { _ in noteOpening() }
                     }
 
                     // Fixed reader footer: the verse before and the verse after
