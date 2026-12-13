@@ -32,6 +32,12 @@ const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
 
+/// The most rows one grantha may put in the whole-grantha answer: a word like
+/// *brahma* matches thousands of verses in one grantha alone, and every row
+/// holds the whole verse it was found in, so an unbounded answer ran to tens of
+/// thousands of verses and was killed for memory.
+const val SEARCH_ROWS_PER_BOOK = 100
+
 /** Where a book was left: its chapter, how far that is, and the verse's label. */
 data class BookProgress(
     val chapter: Int,
@@ -169,7 +175,13 @@ class OfflineRepository(private val context: Context) {
         for (item in catalog) {
             val book = loadBook(item.file) ?: continue
             val teekaNames = book.teekaOptions.associate { it.id to it.nameSa }
-            for (ch in book.chapters) {
+            // A word like *brahmа* matches thousands of verses in one grantha
+            // alone, and every row holds the whole verse it was found in: the
+            // answer grew to tens of thousands of verses and the app was killed
+            // for memory — half a minute of nothing, then a crash. A hundred
+            // rows a grantha still name every grantha the word stands in.
+            var rowsHere = 0
+            thisBook@ for (ch in book.chapters) {
                 for (entry in ch.entries) {
                     // One row per place, as macOS lists them: the words in the
                     // moola, in the bhashya, and in each tika, each row naming
@@ -191,7 +203,9 @@ class OfflineRepository(private val context: Context) {
                                 snippet = place.snippet
                             )
                         )
+                        rowsHere++
                     }
+                    if (rowsHere >= SEARCH_ROWS_PER_BOOK) break@thisBook
                 }
             }
         }
