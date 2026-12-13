@@ -1108,16 +1108,27 @@ private fun SearchPane(
                         // shows them, not of rows.
                         val verses = hits.map { "${it.catalogItem.id}-${it.chapterNumber}-${it.entry.id}" }
                             .toSet().size
-                        Text(
-                            text = t(
-                                lang,
-                                "${localizedDigits(lang, hits.size)} उद्धरणानि · ${localizedDigits(lang, verses)} मन्त्रेषु",
-                                "${hits.size} matches · $verses verses"
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column {
+                            Text(
+                                text = t(
+                                    lang,
+                                    "${localizedDigits(lang, hits.size)} उद्धरणानि प्रदर्शितानि · ${localizedDigits(lang, verses)} मन्त्रेषु",
+                                    "${hits.size} matches shown · $verses verses"
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = t(
+                                    lang,
+                                    "प्रत्येकग्रन्थस्य फलानि सीमितानि सन्ति। सर्वफलानि द्रष्टुं तस्मिन् ग्रन्थे अन्वेषणं करोतु।",
+                                    "Results are limited for each text. Search within a text to see all its matches."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     items(
                         hits,

@@ -1306,8 +1306,8 @@ fun ReaderScreen(
                     text = if (searchAllGranthas) {
                         t(
                             lang,
-                            "$matches उद्धरणानि · $verses मन्त्रेषु · ${otherSearch.size} ग्रन्थेषु",
-                            "$matches matches · $verses verses · ${otherSearch.size} texts"
+                            "$matches उद्धरणानि प्रदर्शितानि · $verses मन्त्रेषु · ${otherSearch.size} ग्रन्थेषु",
+                            "$matches matches shown · $verses verses · ${otherSearch.size} texts"
                         )
                     } else {
                         t(
@@ -1320,6 +1320,18 @@ fun ReaderScreen(
                     color = accentColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
+                if (searchAllGranthas) {
+                    Text(
+                        text = t(
+                            lang,
+                            "प्रत्येकग्रन्थस्य फलानि सीमितानि सन्ति। सर्वफलानि द्रष्टुं तस्मिन् ग्रन्थे अन्वेषणं करोतु।",
+                            "Results are limited for each text. Search within a text to see all its matches."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
                 if (isSearchingOther) {
                     LinearProgressIndicator(
                         modifier = Modifier
