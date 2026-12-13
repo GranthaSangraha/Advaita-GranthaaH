@@ -345,6 +345,18 @@ internal static class UiHelpers
 /// </summary>
 internal sealed class SelectableDevaChunk : Grid
 {
+    public static readonly DependencyProperty HighlightQueryProperty = DependencyProperty.RegisterAttached(
+        "HighlightQuery", typeof(string), typeof(SelectableDevaChunk),
+        new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.Inherits, OnHighlightQueryChanged));
+
+    public static void SetHighlightQuery(DependencyObject target, string value) => target.SetValue(HighlightQueryProperty, value);
+    public static string GetHighlightQuery(DependencyObject target) => (string)target.GetValue(HighlightQueryProperty);
+
+    private static void OnHighlightQueryChanged(DependencyObject target, DependencyPropertyChangedEventArgs e)
+    {
+        if (target is SelectableDevaChunk chunk && chunk._textBox is null) chunk.ShowTextBlock();
+    }
+
     private readonly string _text;
     private readonly FontWeight _weight;
     private double _fontSize;
@@ -419,6 +431,29 @@ internal sealed class SelectableDevaChunk : Grid
             LineHeight = _fontSize + _lineSpacing + 4,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight
         };
+        var needle = GetHighlightQuery(this).Trim().Replace('\u00A0', ' ');
+        var haystack = _text.Replace('\u00A0', ' ');
+        if (needle.Length == 0)
+        {
+            _textBlock.Text = _text;
+        }
+        else
+        {
+            int position = 0;
+            while (position < _text.Length)
+            {
+                int match = haystack.IndexOf(needle, position, StringComparison.OrdinalIgnoreCase);
+                if (match < 0) break;
+                if (match > position) _textBlock.Inlines.Add(new Run(_text[position..match]));
+                _textBlock.Inlines.Add(new Run(_text.Substring(match, needle.Length))
+                {
+                    Background = Brushes.Yellow,
+                    Foreground = Brushes.Black
+                });
+                position = match + needle.Length;
+            }
+            if (position < _text.Length) _textBlock.Inlines.Add(new Run(_text[position..]));
+        }
         Children.Clear();
         Children.Add(_textBlock);
     }

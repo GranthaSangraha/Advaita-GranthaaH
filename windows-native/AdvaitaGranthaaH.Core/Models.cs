@@ -76,6 +76,7 @@ public sealed class UserPrefs
     public string ThemeMode { get; set; } = "system"; // "system", "sepia", "light", "dark"
     public double SepiaWarmth { get; set; } = 0.5;
     public double FontSize { get; set; } = 19.0;
+    public double UiScale { get; set; } = 1.0;
     public double LineSpacing { get; set; } = 6.0;
     public bool TourCompleted { get; set; }
     public string UiLanguage { get; set; } = "sa"; // "sa" | "en"

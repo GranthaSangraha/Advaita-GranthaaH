@@ -144,6 +144,7 @@ public sealed class AppDatabase : IDisposable
     private void MigrateUserDb()
     {
         EnsureColumn("prefs", "line_spacing", "REAL NOT NULL DEFAULT 6.0");
+        EnsureColumn("prefs", "ui_scale", "REAL NOT NULL DEFAULT 1.0");
         EnsureColumn("prefs", "tour_completed", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("prefs", "ui_language", "TEXT NOT NULL DEFAULT 'sa'");
         EnsureColumn("prefs", "grantha_font", "INTEGER NOT NULL DEFAULT 1");
@@ -183,7 +184,7 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return prefs;
 
         using var cmd = _userDb.CreateCommand();
-        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font FROM prefs WHERE id = 1";
+        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font, ui_scale FROM prefs WHERE id = 1";
         using var reader = cmd.ExecuteReader();
         if (reader.Read())
         {
@@ -194,6 +195,7 @@ public sealed class AppDatabase : IDisposable
             prefs.TourCompleted = !reader.IsDBNull(4) && reader.GetInt32(4) != 0;
             prefs.UiLanguage = !reader.IsDBNull(5) && reader.GetString(5) == "en" ? "en" : "sa";
             prefs.GranthaFont = reader.IsDBNull(6) || reader.GetInt32(6) != 0;
+            prefs.UiScale = reader.IsDBNull(7) ? 1.0 : Math.Clamp(reader.GetDouble(7), 0.8, 1.4);
         }
         return prefs;
     }
@@ -248,8 +250,8 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return;
         using var cmd = _userDb.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font)
-            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang, $grantha)
+            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font, ui_scale)
+            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang, $grantha, $scale)
             ON CONFLICT(id) DO UPDATE SET
                 theme_mode = excluded.theme_mode,
                 sepia_warmth = excluded.sepia_warmth,
@@ -257,7 +259,8 @@ public sealed class AppDatabase : IDisposable
                 line_spacing = excluded.line_spacing,
                 tour_completed = excluded.tour_completed,
                 ui_language = excluded.ui_language,
-                grantha_font = excluded.grantha_font
+                grantha_font = excluded.grantha_font,
+                ui_scale = excluded.ui_scale
             """;
         cmd.Parameters.AddWithValue("$theme", p.ThemeMode);
         cmd.Parameters.AddWithValue("$warmth", p.SepiaWarmth);
@@ -266,6 +269,7 @@ public sealed class AppDatabase : IDisposable
         cmd.Parameters.AddWithValue("$tour", p.TourCompleted ? 1 : 0);
         cmd.Parameters.AddWithValue("$lang", p.UiLanguage == "en" ? "en" : "sa");
         cmd.Parameters.AddWithValue("$grantha", p.GranthaFont ? 1 : 0);
+        cmd.Parameters.AddWithValue("$scale", Math.Clamp(p.UiScale, 0.8, 1.4));
         cmd.ExecuteNonQuery();
     }
 

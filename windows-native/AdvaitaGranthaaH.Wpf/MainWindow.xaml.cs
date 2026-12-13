@@ -117,6 +117,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _state = state;
         _app = app;
+        RootGrid.LayoutTransform = new ScaleTransform(_state.Prefs.UiScale, _state.Prefs.UiScale);
 
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.0) };
         _toastTimer.Tick += (_, _) =>
@@ -271,6 +272,7 @@ public partial class MainWindow : Window
             // The query as it stands when the result is chosen: the reader's own
             // field was typed into while the window was open.
             var query = _state.SearchQuery.Trim();
+            SelectableDevaChunk.SetHighlightQuery(RootGrid, query);
             _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
             RenderAll();
             // The verse is opened at its top, and the words that were searched
@@ -2657,6 +2659,31 @@ public partial class MainWindow : Window
             stack.Children.Add(_warmthLabel);
             stack.Children.Add(_warmthSlider);
         }
+
+        // Interface scale is independent of the scripture's text size.
+        var scaleLabel = new TextBlock
+        {
+            Text = $"{L.T("अन्तरफलकप्रमाणम्", "Interface size")} : {L.Num((int)Math.Round(_state.Prefs.UiScale * 100))}%",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var scaleSlider = new Slider
+        {
+            Minimum = 0.8, Maximum = 1.4, SmallChange = 0.05,
+            TickFrequency = 0.05, IsSnapToTickEnabled = true,
+            Value = _state.Prefs.UiScale, Margin = new Thickness(0, 0, 0, 12)
+        };
+        scaleSlider.ValueChanged += (_, e) =>
+        {
+            _state.Prefs.UiScale = e.NewValue;
+            RootGrid.LayoutTransform = new ScaleTransform(e.NewValue, e.NewValue);
+            scaleLabel.Text = $"{L.T("अन्तरफलकप्रमाणम्", "Interface size")} : {L.Num((int)Math.Round(e.NewValue * 100))}%";
+            ScheduleSavePrefs();
+        };
+        stack.Children.Add(scaleLabel);
+        stack.Children.Add(scaleSlider);
 
         // Font Size
         _fontLabel = new TextBlock

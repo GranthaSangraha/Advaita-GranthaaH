@@ -82,6 +82,7 @@ public sealed class CoreTests : IDisposable
             state.Prefs.ThemeMode = "sepia";
             state.Prefs.SepiaWarmth = 0.75;
             state.Prefs.FontSize = 22;
+            state.Prefs.UiScale = 1.2;
             state.Prefs.LineSpacing = 8;
             state.NextTourStep();
             state.SkipTour();
@@ -99,6 +100,7 @@ public sealed class CoreTests : IDisposable
             Assert.Equal("sepia", prefs.ThemeMode);
             Assert.Equal(0.75, prefs.SepiaWarmth, 2);
             Assert.Equal(22, prefs.FontSize, 2);
+            Assert.Equal(1.2, prefs.UiScale, 2);
             Assert.Equal(8, prefs.LineSpacing, 2);
             Assert.True(prefs.TourCompleted);
 
