@@ -1546,11 +1546,16 @@ struct CardEdgeBorder: Shape {
 /// The text with the word searched for marked as a highlighter marks paper:
 /// bright yellow behind it, dark ink on it, so it is found at a glance.
 func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
+    // The corpus breaks a line where its own edition did, very often right
+    // after a dash. That is not a break the page owes: kept, every word after
+    // a dash stood alone on a short line with the rest of it empty. It is a
+    // space here, so the sentence wraps where the page's width says it should.
+    let text = raw.replacingOccurrences(of: "\n", with: " ")
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    if trimmed.count < 2 { return Text(raw) }
-    let ns = raw as NSString
-    let ranges = DevaSearch.ranges(in: raw, query: trimmed)
-    if ranges.isEmpty { return Text(raw) }
+    if trimmed.count < 2 { return Text(text) }
+    let ns = text as NSString
+    let ranges = DevaSearch.ranges(in: text, query: trimmed)
+    if ranges.isEmpty { return Text(text) }
 
     var out = AttributedString()
     var cursor = 0
