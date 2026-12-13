@@ -141,6 +141,14 @@ private fun ScriptureText(
 }
 
 /** True when a line ends on a break mark inside a long compound. */
+/** A line break the corpus took where its own edition did, often right after a
+ *  dash, and a blank line: a paragraph the design spaces. Only the break with no
+ *  blank line beside it is a space, so the word after a dash is wrapped with the
+ *  rest of its sentence instead of standing alone on a short line. */
+private val singleLineBreak = Regex("(?<!\n)\n(?!\n)")
+
+private fun singleLines(text: String): String = text.replace(singleLineBreak, " ")
+
 private fun breaksWord(text: String, end: Int): Boolean {
     if (end <= 0 || end >= text.length) return false
     return text[end] in BREAK_MARKS || text[end - 1] in BREAK_MARKS
@@ -439,7 +447,7 @@ internal fun VerseBlock(
         if (showMoola && entry.moola.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             ScriptureText(
-                text = highlightQueryText(entry.moola, highlightQuery),
+                text = highlightQueryText(singleLines(entry.moola), highlightQuery),
                 style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
                 color = textColor,
                 anchor = if (anchorText != null && anchorText == entry.moola) hitAnchor else null,
@@ -483,7 +491,11 @@ internal fun VerseBlock(
                     )
                     Spacer(Modifier.height(4.dp))
                     ScriptureText(
-                        text = highlightQueryText(entry.bhashya, highlightQuery, boldQuotes = true),
+                        text = highlightQueryText(
+                            singleLines(entry.bhashya),
+                            highlightQuery,
+                            boldQuotes = true
+                        ),
                         style = scriptureProseStyle(fontSize, lineSpacing, family = scriptureFamily),
                         color = textColor,
                         anchor = if (anchorText != null && anchorText == entry.bhashya) hitAnchor else null
@@ -518,7 +530,11 @@ internal fun VerseBlock(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 ScriptureText(
-                                    text = highlightQueryText(teekaText, highlightQuery, boldQuotes = true),
+                                    text = highlightQueryText(
+                                        singleLines(teekaText),
+                                        highlightQuery,
+                                        boldQuotes = true
+                                    ),
                                     style = scriptureTeekaStyle(fontSize, lineSpacing, scriptureFamily),
                                     color = textColor.copy(alpha = 0.9f),
                                     anchor = if (anchorText != null && anchorText == teekaText) hitAnchor else null
