@@ -168,6 +168,12 @@ class OfflineRepository(private val context: Context) {
         }
     }
 
+    /// True while the search that opened the book has not been replaced by the
+    /// next one: typing another letter starts a new search, and a scan that kept
+    /// going left two of them reading the corpus at once.
+    private suspend fun stillWanted(): Boolean =
+        kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive != false
+
     suspend fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String): List<GlobalSearchHit> {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
@@ -180,7 +186,7 @@ class OfflineRepository(private val context: Context) {
             // Typing one more letter starts the next search: the one before it
             // must stop, or several scans of the whole corpus run at once and
             // the app dies for it.
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (!stillWanted()) return emptyList()
             val book = loadBook(item.file) ?: continue
             opened.add(item.file)
             val teekaNames = book.teekaOptions.associate { it.id to it.nameSa }
@@ -191,7 +197,7 @@ class OfflineRepository(private val context: Context) {
             // a grantha still name every grantha the word stands in.
             var rowsHere = 0
             thisBook@ for (ch in book.chapters) {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!stillWanted()) return emptyList()
                 for (entry in ch.entries) {
                     // One row per place, as macOS lists them: the words in the
                     // moola, in the bhashya, and in each tika, each row naming
