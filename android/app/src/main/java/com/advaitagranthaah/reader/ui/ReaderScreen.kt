@@ -1876,7 +1876,7 @@ private fun NavigatorDrawerSheet(
     ModalDrawerSheet(
         drawerContainerColor = cardColor,
         drawerContentColor = textColor,
-        modifier = Modifier.widthIn(max = 320.dp)
+        modifier = Modifier.widthIn(max = 340.dp)
     ) {
         NavigatorContent(
             book = book,
@@ -1941,13 +1941,13 @@ private fun NavigatorContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     t(lang, "विषयसूची", "Contents"),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
                 )
@@ -1998,7 +1998,7 @@ private fun NavigatorContent(
                         Text(
                             text = sectionName,
                             fontFamily = GranthaSerifFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2007,13 +2007,14 @@ private fun NavigatorContent(
                 }
                 Spacer(Modifier.height(4.dp))
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(8),
+                    columns = GridCells.Fixed(6),
                     state = gridState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .weight(1f)
+                        .padding(start = 28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(gridEntries.size, key = { gridEntries[it].id }) { index ->
                         val entry = gridEntries[index]
@@ -2030,7 +2031,7 @@ private fun NavigatorContent(
                 spacer(6.dp)
                 Text(
                     t(lang, "अधिकरणानि", "Adhikaraṇas"),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2045,7 +2046,7 @@ private fun NavigatorContent(
                         Text(
                             text = entry.adhikarana,
                             fontFamily = GranthaSerifFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -2095,7 +2096,7 @@ private fun PaneNumberRow(
         PaneLetter(letter)
         LazyRow(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             content()
         }
@@ -2108,11 +2109,11 @@ private fun PaneLetter(letter: String) {
     Text(
         text = letter,
         fontFamily = GranthaSerifFamily,
-        fontSize = 12.5.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,
-        modifier = Modifier.width(26.dp)
+        modifier = Modifier.width(28.dp)
     )
 }
 
@@ -2123,10 +2124,10 @@ private fun PaneNumberBox(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(40.dp)
             .clip(shape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
@@ -2144,7 +2145,7 @@ private fun PaneNumberBox(
         Text(
             text = label,
             fontFamily = GranthaSerifFamily,
-            fontSize = 11.sp,
+            fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
@@ -2172,7 +2173,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         Text(
             text = entry.heading,
             fontFamily = GranthaSerifFamily,
-            fontSize = 12.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -2182,7 +2183,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
             Text(
                 text = snippet.replace('\n', ' '),
                 fontFamily = GranthaSerifFamily,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
