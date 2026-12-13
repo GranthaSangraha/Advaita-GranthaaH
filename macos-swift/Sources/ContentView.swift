@@ -1469,13 +1469,18 @@ struct EntryRowView: View {
                     .font(devaFont(13, weight: .bold))
                     .foregroundColor(pal.accent)
             }
-            ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                marked(paragraph, query: model.searchQuery, pal: pal)
-                    .font(devaFont(fontSize))
-                    .lineSpacing(lineSpacing)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, index == 0 ? 0 : lineSpacing + 6)
+            // The paragraphs carry their own gap: the stack's six points would
+            // be added to it, so a paragraph break stood twice as far apart
+            // as the design draws it.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
+                    marked(paragraph, query: model.searchQuery, pal: pal)
+                        .font(devaFont(fontSize))
+                        .lineSpacing(lineSpacing)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, index == 0 ? 0 : lineSpacing + 6)
+                }
             }
         }
         .padding(.horizontal, 14)
