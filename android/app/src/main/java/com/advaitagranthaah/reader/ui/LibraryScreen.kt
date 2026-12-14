@@ -954,13 +954,6 @@ private fun GranthaRow(
             }
             if (percent != null) {
                 ProgressLine(lang = lang, percent = percent)
-            } else {
-                // Not opened yet: what it holds is more useful than a 0% bar.
-                Text(
-                    text = t(lang, "अद्यापि न उद्घाटितम्", "Not opened yet"),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                )
             }
         }
     }

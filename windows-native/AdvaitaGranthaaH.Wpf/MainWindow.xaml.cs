@@ -1458,8 +1458,9 @@ public partial class MainWindow : Window
         }
         stack.Children.Add(chapterRow);
 
-        // How far the book has been read: a thin bar and its percentage, or
-        // "not opened yet" for a grantha with no reading behind it.
+        // How far the book has been read: a thin bar and its percentage.
+        // A grantha with no reading behind it shows neither, as on macOS
+        // (user instruction, 2026-12-14: drop "not opened yet").
         if (_state.BookProgress.TryGetValue(book.Id, out var progress))
         {
             var progRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
@@ -1505,17 +1506,6 @@ public partial class MainWindow : Window
             });
             progRow.Children.Add(barGrid);
             stack.Children.Add(progRow);
-        }
-        else
-        {
-            stack.Children.Add(new TextBlock
-            {
-                Text = L.T("अद्यापि न उद्घाटितम्", "Not opened yet"),
-                FontFamily = UiHelpers.DevaFont,
-                FontSize = 12,
-                Foreground = pal.Muted,
-                Margin = new Thickness(0, 8, 0, 0)
-            });
         }
 
         if (showAuthor && !string.IsNullOrEmpty(book.AuthorSa))
