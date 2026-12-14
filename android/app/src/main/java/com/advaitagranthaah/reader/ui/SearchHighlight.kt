@@ -192,7 +192,6 @@ fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): 
     val candidates = buildList {
         add(entry.moola)
         add(entry.bhashya)
-        add(entry.teeka)
         addAll(entry.teekas.values)
     }
     if (q.isNotEmpty()) {

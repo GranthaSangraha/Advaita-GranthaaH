@@ -328,7 +328,7 @@ final class AppModel: ObservableObject {
             text = entry.bhashya
         case "Teeka":
             rowLayer = .teeka
-            text = entry.teekas[activeTeekaId] ?? entry.teeka
+            text = entry.teekas[activeTeekaId] ?? ""
         default:
             rowLayer = .moola
             text = entry.moola
@@ -417,7 +417,10 @@ final class AppModel: ObservableObject {
             let entry = verse.entry
             let moola = shownPieces(showMoola, entry.moola)
             let bhashya = shownPieces(showBhashya, entry.bhashya)
-            let teekaText = entry.teekas[activeTeekaId] ?? entry.teeka
+            // Only the selected ṭīkā's own text: the legacy teeka column joins
+            // every ṭīkā (or duplicates another), so it must never be shown
+            // under this ṭīkā's heading when this ṭīkā lacks the verse.
+            let teekaText = entry.teekas[activeTeekaId] ?? ""
             let teeka = shownPieces(showTeeka, teekaText)
 
             var columns: [[RowCell]] = []
@@ -823,7 +826,7 @@ final class AppModel: ObservableObject {
         if showBhashya && !entry.bhashya.isEmpty {
             parts.append("॥ \(book.proseLabelSa) ॥\n\(entry.bhashya)")
         }
-        let tk = entry.teekas[activeTeekaId] ?? entry.teeka
+        let tk = entry.teekas[activeTeekaId] ?? ""
         let tkName = book.teekaOptions.first(where: { $0.id == activeTeekaId })?.nameSa ?? "टीका"
         if showTeeka && !tk.isEmpty {
             parts.append("॥ \(tkName) ॥\n\(tk)")

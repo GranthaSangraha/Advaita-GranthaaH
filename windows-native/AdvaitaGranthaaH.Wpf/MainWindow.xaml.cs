@@ -2371,7 +2371,7 @@ public partial class MainWindow : Window
             }
 
             var entry = flat.Entry;
-            string teekaText = entry.Teekas.TryGetValue(teekaId, out var tv) ? tv : entry.Teeka;
+            string teekaText = entry.Teekas.TryGetValue(teekaId, out var tv) ? tv : "";
             bool showBh = _state.ShowBhashya && !string.IsNullOrEmpty(entry.Bhashya);
             bool showTk = _state.ShowTeeka && !string.IsNullOrEmpty(teekaText);
             bool hasBody = showBh || showTk;

@@ -422,7 +422,7 @@ internal fun VerseBlock(
                 .takeIf { it.isNotBlank() }
                 ?.let { id ->
                     teekaOptions.firstOrNull { it.id == id }?.let { opt ->
-                        entry.teekas[opt.id] ?: if (opt.id == teekaOptions.first().id) entry.teeka else null
+                        entry.teekas[opt.id]
                     }
                 }
             when {
@@ -464,7 +464,7 @@ internal fun VerseBlock(
             val activeTeekaItems = teekaOptions.mapNotNull { opt ->
                 if (opt.id in enabledTeekas) {
                     val teekaText = entry.teekas[opt.id]
-                        ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                        ?: ""
                     if (teekaText.isNotBlank()) opt to teekaText else null
                 } else {
                     null

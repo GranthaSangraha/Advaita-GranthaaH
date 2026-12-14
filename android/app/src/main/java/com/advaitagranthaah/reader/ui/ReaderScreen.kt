@@ -673,7 +673,7 @@ fun ReaderScreen(
 
     fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
         source.teekas[opt.id]
-            ?: if (opt.id == teekaOptions.firstOrNull()?.id) source.teeka else ""
+            ?: ""
 
     fun buildEntryBlock(
         source: VerseEntry,
