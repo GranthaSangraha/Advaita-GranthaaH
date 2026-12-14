@@ -67,7 +67,7 @@ public sealed class CoreTests : IDisposable
         using var db = new AppDatabase(_corpusPath, _userDbPath);
         var (_, hits) = db.SearchCorpus("ब्रह्मजिज्ञासा", "brahmasutra", 10);
         Assert.NotEmpty(hits);
-        Assert.All(hits, h => Assert.Contains("ब्रह्मजिज्ञासा", h.SnippetText));
+        Assert.All(hits, h => Assert.Contains("ब्रह्मजिज्ञासा", h.SnippetText, StringComparison.Ordinal));
 
         var (_, vsHits) = db.SearchCorpus("विष्णुर्वषट्कारो", "vishnu_sahasranama", 10);
         Assert.NotEmpty(vsHits);
@@ -80,13 +80,13 @@ public sealed class CoreTests : IDisposable
         // Inside a longer word: the FTS prefix search missed this.
         var (_, hits) = db.SearchCorpus("परब्रह्म", null, 50);
         Assert.NotEmpty(hits);
-        Assert.All(hits, h => Assert.Contains("परब्रह्म", h.SnippetText));
+        Assert.All(hits, h => Assert.Contains("परब्रह्म", h.SnippetText, StringComparison.Ordinal));
         Assert.All(hits, h => Assert.False(string.IsNullOrEmpty(h.LayerEn)));
 
         // One hit per occurrence in its layer, numbered in that layer.
         var (_, brahma) = db.SearchCorpus("ब्रह्म", "brahmasutra", 0);
         Assert.NotEmpty(brahma);
-        Assert.All(brahma, h => Assert.Contains("ब्रह्म", h.SnippetText));
+        Assert.All(brahma, h => Assert.Contains("ब्रह्म", h.SnippetText, StringComparison.Ordinal));
         // A word sitting three times in one ṭīkā answers three times.
         Assert.Contains(brahma, h => h.MatchIndex >= 2);
     }
@@ -100,7 +100,7 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(3, ranges[0].Index);
 
         // ASCII folds, Devanagari does not need it.
-        Assert.Equal(2, DevaSearch.Ranges("aBRAHMAb", "brahma").Count);
+        Assert.Equal(2, DevaSearch.Ranges("aBRAHMAbrahma", "brahma").Count);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class CoreTests : IDisposable
 
         string longWord = "सर्वेषांविद्यानांप्रकाशकंभगवत्पादकृतम्";
         string withMarks = DevaBreak.Breakable(longWord);
-        Assert.Contains("\u200B\u00AD", withMarks);
+        Assert.Contains("\u200B\u00AD", withMarks, StringComparison.Ordinal);
         // And the marks never change the words themselves.
         Assert.Equal(longWord, withMarks.Replace("\u200B\u00AD", ""));
     }
