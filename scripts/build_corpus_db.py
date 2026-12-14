@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Builds the read-only SQLite FTS5 corpus database (`src-tauri/resources/corpus.sqlite`)
-from the JSON files produced by `scripts/fetch_advaita_sharada.py`.
+Builds the read-only SQLite FTS5 corpus database (`resources/corpus.sqlite`)
+from the JSON files produced by `scripts/fetch_advaita_sharada.py`
+(the `corpus_json/` directory: `catalog.json` + one JSON per grantha).
 
 Zero external dependencies (Python stdlib only).
 Usage:
-  python3 scripts/build_corpus_db.py --input path/to/prasthana_trayi --output src-tauri/resources/corpus.sqlite
+  python3 scripts/build_corpus_db.py --input corpus_json --output resources/corpus.sqlite
   python3 scripts/build_corpus_db.py --seed-demo
 """
 
@@ -427,14 +428,15 @@ def main():
     parser.add_argument(
         "--input",
         type=Path,
-        default=Path("../PrasthanaTrayi-Android-Project/app/src/main/assets/prasthana_trayi"),
-        help="Directory containing catalog.json and book JSON files",
+        default=Path("corpus_json"),
+        help="Directory containing catalog.json and book JSON files "
+        "(fetch_advaita_sharada.py output; default: corpus_json)",
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("src-tauri/resources/corpus.sqlite"),
-        help="Output SQLite database path",
+        default=Path("resources/corpus.sqlite"),
+        help="Output SQLite database path (default: resources/corpus.sqlite)",
     )
     parser.add_argument(
         "--seed-demo",

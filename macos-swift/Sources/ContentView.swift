@@ -1632,37 +1632,60 @@ struct AaPopover: View {
                     faceBtn(t("ग्रन्थाक्षरम्", "Grantha serif"), on: model.prefs.granthaFont)
                     faceBtn(t("यन्त्राक्षरम्", "Device face"), on: !model.prefs.granthaFont)
                 }
-                // A line in the chosen face, so the difference is seen as it is
-                // chosen rather than after closing the panel.
-                Text("ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥")
-                    .font(devaFont(14))
-                    .foregroundColor(pal.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             }
 
             if model.prefs.themeMode == "sepia" {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(t("पत्रोष्णता", "Sepia warmth")) : \(num(Int(model.prefs.sepiaWarmth * 100)))%")
-                        .font(uiFont(12))
-                        .foregroundColor(pal.muted)
+                    HStack(spacing: 2) {
+                        Text("\(t("पत्रोष्णता", "Sepia warmth")) : \(num(Int(model.prefs.sepiaWarmth * 100)))%")
+                            .font(uiFont(12))
+                            .foregroundColor(pal.muted)
+                        resetGlyph(
+                            enabled: abs(model.prefs.sepiaWarmth - 0.5) > 0.001,
+                            help: t("पत्रोष्णतां ५०% इति पुनःस्थापय", "Reset sepia warmth to 50%")
+                        ) {
+                            model.prefs.sepiaWarmth = 0.5
+                            model.savePrefs()
+                        }
+                        Spacer(minLength: 0)
+                    }
                     Slider(value: $model.prefs.sepiaWarmth, in: 0...1, step: 0.05)
                         .onChange(of: model.prefs.sepiaWarmth) { model.savePrefs() }
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(t("अक्षरप्रमाणम्", "Text size")) : \(num(Int(model.prefs.fontSize)))")
-                    .font(uiFont(12))
-                    .foregroundColor(pal.muted)
+                HStack(spacing: 2) {
+                    Text("\(t("अक्षरप्रमाणम्", "Text size")) : \(num(Int(model.prefs.fontSize)))")
+                        .font(uiFont(12))
+                        .foregroundColor(pal.muted)
+                    resetGlyph(
+                        enabled: abs(model.prefs.fontSize - 19) > 0.01,
+                        help: t("अक्षरप्रमाणं १९ इति पुनःस्थापय", "Reset text size to 19")
+                    ) {
+                        model.prefs.fontSize = 19
+                        model.savePrefs()
+                    }
+                    Spacer(minLength: 0)
+                }
                 Slider(value: $model.prefs.fontSize, in: 14...30, step: 1)
                     .onChange(of: model.prefs.fontSize) { model.savePrefs() }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(t("पङ्क्त्यन्तरम्", "Line spacing")) : \(num(Int(model.prefs.lineSpacing)))")
-                    .font(uiFont(12))
-                    .foregroundColor(pal.muted)
+                HStack(spacing: 2) {
+                    Text("\(t("पङ्क्त्यन्तरम्", "Line spacing")) : \(num(Int(model.prefs.lineSpacing)))")
+                        .font(uiFont(12))
+                        .foregroundColor(pal.muted)
+                    resetGlyph(
+                        enabled: abs(model.prefs.lineSpacing - 6) > 0.01,
+                        help: t("पङ्क्त्यन्तरं ६ इति पुनःस्थापय", "Reset line spacing to 6")
+                    ) {
+                        model.prefs.lineSpacing = 6
+                        model.savePrefs()
+                    }
+                    Spacer(minLength: 0)
+                }
                 Slider(value: $model.prefs.lineSpacing, in: 2...14, step: 1)
                     .onChange(of: model.prefs.lineSpacing) { model.savePrefs() }
             }
@@ -1683,6 +1706,26 @@ struct AaPopover: View {
             Text(language.label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
         }
         .buttonStyle(PillButtonStyle(active: active, pal: pal, solid: active))
+    }
+
+    /// The clockwise reset circle Android's sheet shows beside a numeric value,
+    /// dimmed when that value is already the default (2026-12-14).
+    func resetGlyph(
+        enabled: Bool,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(pal.muted)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .help(help)
     }
 
     /// One face of the page: the bundled serif, or the device's Devanagari.

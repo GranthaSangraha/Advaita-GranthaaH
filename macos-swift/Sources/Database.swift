@@ -101,8 +101,8 @@ struct UserPrefs: Equatable {
     var lineSpacing: Double
     var tourCompleted: Bool
     var uiLanguage: String = "sa" // "sa" | "en"
-    /// The page is set in the bundled Noto Serif Devanagari unless this is off,
-    /// in which case it is set in the device's own Devanagari.
+    /// The page is set in the bundled Eczar serif unless this is off, in which
+    /// case it is set in the device's own Devanagari.
     var granthaFont: Bool = true
 
     var lang: UILanguage { uiLanguage == "en" ? .en : .sa }

@@ -1,40 +1,50 @@
 package com.advaitagranthaah.reader.ui
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.advaitagranthaah.reader.R
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.model.ReadingTheme
 
 /**
- * The scripture's two faces: the bundled Noto Serif Devanagari, and the device's
- * own Devanagari.
+ * The scripture's two faces: the bundled Eczar serif, and the device's own
+ * Devanagari.
  *
- * The serif is the page's face by default — it is drawn for Sanskrit, with the
- * weights the reader needs (Regular 400, Medium 500, SemiBold 600 for the mūla,
- * Bold 700) — and the reader who prefers the phone's own face switches to it in
- * one tap. The chrome and the labels stay in the device's face either way, so
- * only the scripture changes.
+ * Eczar is the page's face by default — a serif drawn for both Devanagari and
+ * Latin, with the four weights the reader needs (Regular 400, Medium 500,
+ * SemiBold 600 for the mūla, Bold 700). It keeps the classical visarga: the
+ * head-line stops above the two dots instead of running through them, which
+ * Noto Serif Devanagari did. The reader who prefers the phone's own face
+ * switches to it in one tap.
  */
 val GranthaSerifFamily: FontFamily = FontFamily(
-    Font(R.font.noto_serif_devanagari_regular, FontWeight.Normal),
-    Font(R.font.noto_serif_devanagari_medium, FontWeight.Medium),
-    Font(R.font.noto_serif_devanagari_semibold, FontWeight.SemiBold),
-    Font(R.font.noto_serif_devanagari_bold, FontWeight.Bold)
+    Font(R.font.eczar_regular, FontWeight.Normal),
+    Font(R.font.eczar_medium, FontWeight.Medium),
+    Font(R.font.eczar_semibold, FontWeight.SemiBold),
+    Font(R.font.eczar_bold, FontWeight.Bold)
 )
 val DeviceSerifFamily: FontFamily = FontFamily.Default
 
@@ -42,7 +52,14 @@ val DeviceSerifFamily: FontFamily = FontFamily.Default
 fun scriptureFamily(granthaSerif: Boolean): FontFamily =
     if (granthaSerif) GranthaSerifFamily else DeviceSerifFamily
 
-val UiFontFamily: FontFamily = FontFamily.Default
+/**
+ * The face the reader chose, for the chrome's own Devanagari labels — the
+ * navigator's letters and numbers, the section names. They follow the page so
+ * the script does not change face between the text and the marks around it.
+ */
+val LocalScriptureFamily = staticCompositionLocalOf { GranthaSerifFamily }
+
+/** The page's face until a caller says otherwise. */
 val ScriptureFontFamily: FontFamily = GranthaSerifFamily
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
@@ -58,33 +75,65 @@ private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
 
 private val BaseTypography = Typography()
 
-/** Material type scale with Devanagari line metrics and the device face. */
 /**
- * The whole interface, in whichever face the reader chose: the device's own
- * (the default, so the app reads like the phone) or the bundled serif. A
- * label, a chip and a heading are set in the same face as the page, so the
- * script looks the same everywhere instead of only in the body text.
+ * The whole interface in the face the reader chose.
+ *
+ * Display, headline, title, body and label slots all take [family], so the
+ * choice changes the library, the headings and the page together. Before
+ * 2026-12-14 the headings were pinned to the bundled serif while only the body
+ * followed the setting, and a reader on the device face saw two scripts.
  */
 fun granthaTypography(
-    uiFamily: FontFamily = UiFontFamily,
+    family: FontFamily = ScriptureFontFamily,
     scale: Float = 1f
 ): Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale)
+    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
+    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale)
 )
+
+/**
+ * The height a two-line top app bar needs so neither line is clipped.
+ *
+ * Material's bar has a standard 64 dp height and clips whatever does not fit.
+ * The bundled serif (Eczar) draws taller ascenders and descenders than the
+ * phone's own Devanagari, so the second line of the library bar — the grantha
+ * count — lost its lower half when "Grantha serif" was chosen (2026-12-14).
+ * The two lines are measured here with the same text engine the bar lays them
+ * out with, so the bar grows only as much as the chosen face and the reader's
+ * interface scale need; on the device face it stays at the standard height.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun twoLineTopBarHeight(
+    title: String,
+    titleStyle: TextStyle,
+    subtitle: String,
+    subtitleStyle: TextStyle,
+    padding: Dp = 4.dp
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textHeight = remember(measurer, title, titleStyle, subtitle, subtitleStyle) {
+        measurer.measure(AnnotatedString(title), titleStyle, maxLines = 1).size.height +
+            measurer.measure(AnnotatedString(subtitle), subtitleStyle, maxLines = 1).size.height
+    }
+    return with(density) {
+        maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, textHeight.toDp() + padding)
+    }
+}
 
 /** The three layers of a verse, sized from the reader's text-size setting. */
 fun scriptureMoolaStyle(
@@ -96,8 +145,8 @@ fun scriptureMoolaStyle(
     fontWeight = FontWeight.SemiBold,
     fontSize = (size + 1f).sp,
     lineHeight = (size * lineSpacing).sp,
-    // The soft hyphens the reader puts inside a long compound are drawn as
-    // hyphens only while hyphenation is on.
+    // The zero-width spaces the reader puts inside a long compound are break
+    // opportunities; the page draws the hyphen at the break.
     hyphens = Hyphens.Auto
 ).withDevanagariMetrics()
 

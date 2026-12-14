@@ -29,7 +29,9 @@ public partial class App : Application
         try
         {
             _sharedDb = new AppDatabase();
-            OpenNewMainWindow();
+            var win = OpenNewMainWindow();
+            // The updater, shared by every window, checks quietly when due.
+            if (win is MainWindow main) main.AutoCheckForUpdates();
         }
         catch (Exception ex)
         {
@@ -42,17 +44,18 @@ public partial class App : Application
         }
     }
 
-    public void OpenNewMainWindow()
+    public MainWindow? OpenNewMainWindow()
     {
-        if (_sharedDb is null) return;
+        if (_sharedDb is null) return null;
         var state = new AppState(_sharedDb);
         // The page's face, from the reader's own choice, before anything is drawn.
         UiHelpers.DevaFamily = state.Prefs.GranthaFont
-            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Eczar")
             : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
         Resources["DevaFont"] = UiHelpers.DevaFamily;
         var win = new MainWindow(state, this);
         win.Show();
+        return win;
     }
 
     protected override void OnExit(ExitEventArgs e)

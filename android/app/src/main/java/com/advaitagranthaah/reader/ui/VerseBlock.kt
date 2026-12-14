@@ -115,25 +115,29 @@ private fun ScriptureText(
             val result = layout ?: return@drawWithContent
             // A layout still carrying the previous text must not be drawn.
             if (result.layoutInput.text.text != text.text) return@drawWithContent
-            val firstBaseline = result.firstBaseline
-            if (firstBaseline.isNaN()) return@drawWithContent
+            if (result.lineCount == 0) return@drawWithContent
             val shown = text.text
             val fontSizePx = if (style.fontSize.isUnspecified) 16.sp.toPx()
                 else style.fontSize.toPx()
             for (line in 0 until result.lineCount) {
                 val end = result.getLineEnd(line, visibleEnd = true)
                 if (!breaksWord(shown, end)) continue
-                // Every line has the same height, so its baseline is the first
-                // line's, moved down by as many line tops.
-                val baseline = result.getLineTop(line) + firstBaseline
+                // The line's own baseline, not the first line's plus a guess at
+                // the line spacing: with includeFontPadding the first line of
+                // every paragraph carries extra font padding above the baseline,
+                // so `getLineTop + firstBaseline` put the stroke below the
+                // letters (an underscore on the page). getLineBaseline is exact.
+                val baseline = result.getLineBaseline(line)
                 val x = result.getLineRight(line) + 1.dp.toPx()
-                val y = baseline - fontSizePx * 0.26f
+                // Sits and measures like the serif's own hyphen: 0.27 em above
+                // the baseline, 0.26 em long, 0.075 em thick.
+                val y = baseline - fontSizePx * 0.27f
                 drawLine(
                     color = color,
                     start = Offset(x, y),
-                    end = Offset(x + fontSizePx * 0.34f, y),
-                    strokeWidth = maxOf(fontSizePx * 0.07f, 1f),
-                    cap = StrokeCap.Round
+                    end = Offset(x + fontSizePx * 0.26f, y),
+                    strokeWidth = maxOf(fontSizePx * 0.075f, 1f),
+                    cap = StrokeCap.Butt
                 )
             }
         }
@@ -149,8 +153,9 @@ private fun breaksWord(text: String, end: Int): Boolean {
  * The share each column of side-by-side scripture takes, and the strip of the rule
  * that answers a finger. Half and half unless the reader drags the rule.
  */
-/** What the reader puts inside a long compound, and where the page prints a hyphen then. */
-private const val BREAK_MARKS = "\u200B\u00AD"
+/** What the reader puts inside a long compound: a zero-width space, which the
+ *  line breaker always uses. The page draws the hyphen at such a break. */
+private const val BREAK_MARKS = "\u200B"
 
 private const val MIN_SPLIT = 0.32f
 private const val MAX_SPLIT = 0.68f
@@ -417,7 +422,7 @@ internal fun VerseBlock(
                 .takeIf { it.isNotBlank() }
                 ?.let { id ->
                     teekaOptions.firstOrNull { it.id == id }?.let { opt ->
-                        entry.teekas[opt.id] ?: if (opt.id == teekaOptions.first().id) entry.teeka else null
+                        entry.teekas[opt.id]
                     }
                 }
             when {
@@ -459,7 +464,7 @@ internal fun VerseBlock(
             val activeTeekaItems = teekaOptions.mapNotNull { opt ->
                 if (opt.id in enabledTeekas) {
                     val teekaText = entry.teekas[opt.id]
-                        ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                        ?: ""
                     if (teekaText.isNotBlank()) opt to teekaText else null
                 } else {
                     null

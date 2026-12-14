@@ -99,7 +99,9 @@ public sealed class AppDatabase : IDisposable
                     line_spacing REAL NOT NULL DEFAULT 6.0,
                     tour_completed INTEGER NOT NULL DEFAULT 0,
                     ui_language TEXT NOT NULL DEFAULT 'sa',
-                    grantha_font INTEGER NOT NULL DEFAULT 1
+                    grantha_font INTEGER NOT NULL DEFAULT 1,
+                    update_auto_check INTEGER NOT NULL DEFAULT 0,
+                    update_interval_hours INTEGER NOT NULL DEFAULT 24
                 );
                 INSERT OR IGNORE INTO prefs(id) VALUES (1);
                 """;
@@ -144,12 +146,18 @@ public sealed class AppDatabase : IDisposable
     private void MigrateUserDb()
     {
         EnsureColumn("prefs", "line_spacing", "REAL NOT NULL DEFAULT 6.0");
+        EnsureColumn("prefs", "ui_scale", "REAL NOT NULL DEFAULT 1.0");
         EnsureColumn("prefs", "tour_completed", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("prefs", "ui_language", "TEXT NOT NULL DEFAULT 'sa'");
         EnsureColumn("prefs", "grantha_font", "INTEGER NOT NULL DEFAULT 1");
         EnsureColumn("book_progress", "heading", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("book_progress", "entry_id", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("bookmarks", "collection", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn("prefs", "update_auto_check", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("prefs", "update_interval_hours", "INTEGER NOT NULL DEFAULT 24");
+        EnsureColumn("prefs", "update_last_check_at", "REAL");
+        EnsureColumn("prefs", "update_skipped_version", "TEXT");
+        EnsureColumn("prefs", "update_feed_base_url", "TEXT");
     }
 
     private void EnsureColumn(string table, string column, string definition)
@@ -183,7 +191,7 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return prefs;
 
         using var cmd = _userDb.CreateCommand();
-        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font FROM prefs WHERE id = 1";
+        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font, ui_scale, update_auto_check, update_interval_hours, update_last_check_at, update_skipped_version, update_feed_base_url FROM prefs WHERE id = 1";
         using var reader = cmd.ExecuteReader();
         if (reader.Read())
         {
@@ -194,6 +202,13 @@ public sealed class AppDatabase : IDisposable
             prefs.TourCompleted = !reader.IsDBNull(4) && reader.GetInt32(4) != 0;
             prefs.UiLanguage = !reader.IsDBNull(5) && reader.GetString(5) == "en" ? "en" : "sa";
             prefs.GranthaFont = reader.IsDBNull(6) || reader.GetInt32(6) != 0;
+            prefs.UiScale = reader.IsDBNull(7) ? 1.0 : Math.Clamp(reader.GetDouble(7), 0.8, 1.4);
+            prefs.UpdateAutoCheck = !reader.IsDBNull(8) && reader.GetInt32(8) != 0;
+            int interval = reader.IsDBNull(9) ? 24 : reader.GetInt32(9);
+            prefs.UpdateIntervalHours = interval is 24 or 168 or 0 ? interval : 24;
+            prefs.UpdateLastCheckAtUnix = reader.IsDBNull(10) ? null : reader.GetDouble(10);
+            prefs.UpdateSkippedVersion = reader.IsDBNull(11) ? null : reader.GetString(11);
+            prefs.UpdateFeedBaseUrl = reader.IsDBNull(12) ? null : reader.GetString(12);
         }
         return prefs;
     }
@@ -248,8 +263,8 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return;
         using var cmd = _userDb.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font)
-            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang, $grantha)
+            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font, ui_scale, update_auto_check, update_interval_hours, update_last_check_at, update_skipped_version, update_feed_base_url)
+            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang, $grantha, $scale, $updAuto, $updInterval, $updLast, $updSkip, $updFeed)
             ON CONFLICT(id) DO UPDATE SET
                 theme_mode = excluded.theme_mode,
                 sepia_warmth = excluded.sepia_warmth,
@@ -257,7 +272,13 @@ public sealed class AppDatabase : IDisposable
                 line_spacing = excluded.line_spacing,
                 tour_completed = excluded.tour_completed,
                 ui_language = excluded.ui_language,
-                grantha_font = excluded.grantha_font
+                grantha_font = excluded.grantha_font,
+                ui_scale = excluded.ui_scale,
+                update_auto_check = excluded.update_auto_check,
+                update_interval_hours = excluded.update_interval_hours,
+                update_last_check_at = excluded.update_last_check_at,
+                update_skipped_version = excluded.update_skipped_version,
+                update_feed_base_url = excluded.update_feed_base_url
             """;
         cmd.Parameters.AddWithValue("$theme", p.ThemeMode);
         cmd.Parameters.AddWithValue("$warmth", p.SepiaWarmth);
@@ -266,6 +287,12 @@ public sealed class AppDatabase : IDisposable
         cmd.Parameters.AddWithValue("$tour", p.TourCompleted ? 1 : 0);
         cmd.Parameters.AddWithValue("$lang", p.UiLanguage == "en" ? "en" : "sa");
         cmd.Parameters.AddWithValue("$grantha", p.GranthaFont ? 1 : 0);
+        cmd.Parameters.AddWithValue("$scale", Math.Clamp(p.UiScale, 0.8, 1.4));
+        cmd.Parameters.AddWithValue("$updAuto", p.UpdateAutoCheck ? 1 : 0);
+        cmd.Parameters.AddWithValue("$updInterval", p.UpdateIntervalHours is 24 or 168 or 0 ? p.UpdateIntervalHours : 24);
+        cmd.Parameters.AddWithValue("$updLast", (object?)p.UpdateLastCheckAtUnix ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$updSkip", (object?)p.UpdateSkippedVersion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$updFeed", (object?)p.UpdateFeedBaseUrl ?? DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 
@@ -416,74 +443,124 @@ public sealed class AppDatabase : IDisposable
         return dict;
     }
 
-    public (double ElapsedMs, IReadOnlyList<SearchHit> Hits) SearchCorpus(string rawQuery, string? bookIdFilter = null, int limit = 40)
+    /// <summary>
+    /// Every place the query occurs, in this grantha or in all of them.
+    /// Substring matching, because the FTS tokenizer would only find a word
+    /// that starts with the query and miss `परब्रह्म`; macOS and Android match
+    /// substrings, and the three readers must answer with the same number.
+    /// One hit per occurrence, carrying its layer and its number in that
+    /// layer, so opening a result can land on the very piece that holds it.
+    /// </summary>
+    public (double ElapsedMs, IReadOnlyList<SearchHit> Hits) SearchCorpus(string rawQuery, string? bookIdFilter = null, int limit = 0)
     {
         var sw = Stopwatch.StartNew();
-        var ftsQuery = BuildFtsQuery(rawQuery);
-        if (string.IsNullOrEmpty(ftsQuery) || _corpusDb is null)
+        var query = rawQuery.Trim();
+        if (string.IsNullOrEmpty(query) || _corpusDb is null)
         {
             return (0, []);
         }
 
         var hits = new List<SearchHit>();
         using var cmd = _corpusDb.CreateCommand();
-        if (!string.IsNullOrEmpty(bookIdFilter))
-        {
-            cmd.CommandText = """
-                SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
-                       COALESCE(
-                           NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
-                           NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
-                           snippet(entries_fts, 8, '«', '»', '…', 14)
-                       ) AS snip
-                FROM entries_fts f
-                JOIN books b ON b.id = f.book_id
-                WHERE entries_fts MATCH $q AND f.book_id = $bid
-                ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
-                LIMIT $lim
-                """;
-            cmd.Parameters.AddWithValue("$q", ftsQuery);
-            cmd.Parameters.AddWithValue("$bid", bookIdFilter);
-            cmd.Parameters.AddWithValue("$lim", limit);
-        }
-        else
-        {
-            cmd.CommandText = """
-                SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
-                       COALESCE(
-                           NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
-                           NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
-                           snippet(entries_fts, 8, '«', '»', '…', 14)
-                       ) AS snip
-                FROM entries_fts f
-                JOIN books b ON b.id = f.book_id
-                WHERE entries_fts MATCH $q
-                ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
-                LIMIT $lim
-                """;
-            cmd.Parameters.AddWithValue("$q", ftsQuery);
-            cmd.Parameters.AddWithValue("$lim", limit);
-        }
+        cmd.CommandText = bookIdFilter is null ? """
+            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
+                   f.moola, f.bhashya, f.teeka, f.teekas_json, b.teeka_options_json
+            FROM entries f
+            JOIN books b ON b.id = f.book_id
+            WHERE (f.moola LIKE $pat OR f.bhashya LIKE $pat OR f.teeka LIKE $pat OR f.teekas_json LIKE $pat
+                   OR f.heading LIKE $pat OR f.adhikarana LIKE $pat)
+            ORDER BY b.sort_order ASC, f.chapter_number ASC, f.entry_index ASC
+            """ : """
+            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
+                   f.moola, f.bhashya, f.teeka, f.teekas_json, b.teeka_options_json
+            FROM entries f
+            JOIN books b ON b.id = f.book_id
+            WHERE (f.moola LIKE $pat OR f.bhashya LIKE $pat OR f.teeka LIKE $pat OR f.teekas_json LIKE $pat
+                   OR f.heading LIKE $pat OR f.adhikarana LIKE $pat)
+              AND f.book_id = $bid
+            ORDER BY b.sort_order ASC, f.chapter_number ASC, f.entry_index ASC
+            """;
+        cmd.Parameters.AddWithValue("$pat", "%" + query + "%");
+        if (bookIdFilter is not null) cmd.Parameters.AddWithValue("$bid", bookIdFilter);
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            hits.Add(new SearchHit(
-                BookId: reader.GetString(0),
-                BookTitleSa: reader.GetString(1),
-                Collection: reader.GetString(2),
-                ChapterNumber: reader.GetInt32(3),
-                EntryIndex: reader.GetInt32(4),
-                EntryId: reader.GetString(5),
-                Heading: reader.IsDBNull(6) ? "" : reader.GetString(6),
-                SnippetText: reader.IsDBNull(7) ? "" : reader.GetString(7)
-            ));
+            string bookId = reader.GetString(0);
+            string bookTitleSa = reader.GetString(1);
+            string collection = reader.GetString(2);
+            int chapterNumber = reader.GetInt32(3);
+            int entryIndex = reader.GetInt32(4);
+            string entryId = reader.GetString(5);
+            string heading = reader.IsDBNull(6) ? "" : reader.GetString(6);
+            string moola = reader.IsDBNull(7) ? "" : reader.GetString(7);
+            string bhashya = reader.IsDBNull(8) ? "" : reader.GetString(8);
+            string teeka = reader.IsDBNull(9) ? "" : reader.GetString(9);
+            string teekasJson = reader.IsDBNull(10) ? "{}" : reader.GetString(10);
+            var teekaOptions = ParseTeekaOptions(reader.IsDBNull(11) ? "[]" : reader.GetString(11));
+
+            void Expand(string layerSa, string layerEn, string text, string layerId = "")
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                // Code unit by code unit, as macOS and Android do: a canonical-
+                // equivalence comparison misses `ब्रह्मे` inside `ब्रह्मो`.
+                var ranges = DevaSearch.Ranges(text, query);
+                for (int matchIndex = 0; matchIndex < ranges.Count; matchIndex++)
+                {
+                    var (index, length) = ranges[matchIndex];
+                    hits.Add(new SearchHit(
+                        BookId: bookId,
+                        BookTitleSa: bookTitleSa,
+                        Collection: collection,
+                        ChapterNumber: chapterNumber,
+                        EntryIndex: entryIndex,
+                        EntryId: entryId,
+                        Heading: heading,
+                        SnippetText: Snippet(text, index, length),
+                        LayerEn: layerEn,
+                        LayerSa: layerSa,
+                        LayerId: layerId,
+                        MatchIndex: matchIndex));
+                    if (limit > 0 && hits.Count >= limit) return;
+                }
+            }
+
+            Expand("मूलम्", "Moola", moola);
+            Expand("भाष्यम्", "Bhashya", bhashya);
+            var teekas = ParseTeekasMap(teekasJson);
+            if (teekas.Count > 0)
+            {
+                var names = teekaOptions.ToDictionary(o => o.Id, o => o.NameSa);
+                foreach (var (id, text) in teekas.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    Expand(names.TryGetValue(id, out var name) ? name : "टीका", "Teeka", text, id);
+                    if (limit > 0 && hits.Count >= limit) break;
+                }
+            }
+            else
+            {
+                Expand("टीका", "Teeka", teeka);
+            }
+
+            if (limit > 0 && hits.Count >= limit) break;
         }
 
         sw.Stop();
         return (sw.Elapsed.TotalMilliseconds, hits);
     }
 
+    /// <summary>The words around one occurrence, with the line breaks of the
+    /// page flattened — so a verse's pāda breaks never crowd the snippet.</summary>
+    private static string Snippet(string text, int index, int length, int radius = 60)
+    {
+        int start = Math.Max(0, index - radius);
+        int end = Math.Min(text.Length, index + length + radius);
+        string body = text.Substring(start, end - start).Replace('\n', ' ').Replace("  ", " ");
+        return (start > 0 ? "…" : "") + body + (end < text.Length ? "…" : "");
+    }
+
+    /// <summary>Kept for callers that still build an FTS query; the corpus
+    /// search itself is substring-based now (see <see cref="SearchCorpus"/>).</summary>
     public static string BuildFtsQuery(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return "";

@@ -38,6 +38,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,6 +57,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.advaitagranthaah.reader.R
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -201,7 +210,7 @@ fun ReaderScreen(
     onVolumeKeysEnabledChanged: (Boolean) -> Unit = {},
     keepScreenOn: Boolean = false,
     onKeepScreenOnChanged: (Boolean) -> Unit = {},
-    hideTopBar: Boolean = false,
+    hideTopBar: Boolean = true,
     onHideTopBarChanged: (Boolean) -> Unit = {},
     landscapeHideTopBar: Boolean = true,
     onLandscapeHideTopBarChanged: (Boolean) -> Unit = {},
@@ -673,7 +682,7 @@ fun ReaderScreen(
 
     fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
         source.teekas[opt.id]
-            ?: if (opt.id == teekaOptions.firstOrNull()?.id) source.teeka else ""
+            ?: ""
 
     fun buildEntryBlock(
         source: VerseEntry,
@@ -920,7 +929,20 @@ fun ReaderScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 AnimatedVisibility(visible = topBarVisible) {
+                    // Same sizing rule as the library bar: the bundled serif
+                    // is taller than the fixed bar and would clip this pair of
+                    // lines at larger interface scales.
+                    val barTitleStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    )
+                    val barSubtitleStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
                     TopAppBar(
+                        expandedHeight = twoLineTopBarHeight(
+                            title = book.titleSa,
+                            titleStyle = barTitleStyle,
+                            subtitle = subtitle,
+                            subtitleStyle = barSubtitleStyle
+                        ),
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = cardColor,
                             titleContentColor = textColor
@@ -938,14 +960,13 @@ fun ReaderScreen(
                             Column(modifier = Modifier.clickable { openNavigator() }) {
                                 Text(
                                     book.titleSa,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    style = barTitleStyle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     subtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    style = barSubtitleStyle,
                                     color = accentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -980,57 +1001,259 @@ fun ReaderScreen(
                                         tint = textColor
                                     )
                                 }
-                                DropdownMenu(
-                                    expanded = showOverflowMenu,
-                                    onDismissRequest = { showOverflowMenu = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(t(lang, "पठन-विन्यासः", "Reading settings")) },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.TextFields, contentDescription = null)
+                                if (showOverflowMenu) {
+                                    // The overflow is a tabbed panel, not a menu: one
+                                    // concern per tab (Font / Color), each control
+                                    // with room around it. The grantha stays visible
+                                    // around the panel, so changes show live. Deep
+                                    // settings stay in the sheet behind the ⚙ ghost.
+                                    var overflowTab by remember { mutableStateOf(0) }
+                                    val density = LocalDensity.current
+                                    Popup(
+                                        alignment = Alignment.TopEnd,
+                                        offset = with(density) {
+                                            IntOffset((-8).dp.roundToPx(), 52.dp.roundToPx())
                                         },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            showSettingsSheet = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                t(
-                                                    lang,
-                                                    "चिह्नितानि (${bookBookmarks.size})",
-                                                    "Bookmarks (${bookBookmarks.size})"
-                                                )
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.BookmarkBorder, contentDescription = null)
-                                        },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            showBookmarksSheet = true
-                                        }
-                                    )
-                                    if (splitColumns) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    t(
-                                                        lang,
-                                                        "पार्श्वे दृश्यम्",
-                                                        "Side-by-side commentaries"
+                                        onDismissRequest = { showOverflowMenu = false },
+                                        properties = PopupProperties(focusable = true)
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.width(328.dp).heightIn(max = 600.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            tonalElevation = 8.dp,
+                                            shadowElevation = 8.dp
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .verticalScroll(rememberScrollState())
+                                                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        t(lang, "प्रदर्शनम्", "Display"),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold
                                                     )
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.ViewColumn, contentDescription = null)
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                sideBySide = !sideBySide
+                                                    Spacer(Modifier.weight(1f))
+                                                    IconButton(
+                                                        onClick = {
+                                                            showOverflowMenu = false
+                                                            showBookmarksSheet = true
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.BookmarkBorder,
+                                                            contentDescription = t(lang, "चिह्नितानि", "Bookmarks")
+                                                        )
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    listOf(
+                                                        t(lang, "अक्षरम्", "Font"),
+                                                        t(lang, "वर्णः", "Color")
+                                                    ).forEachIndexed { idx, label ->
+                                                        val selectedTab = overflowTab == idx
+                                                        Box(
+                                                            modifier = Modifier.weight(1f)
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(
+                                                                    if (selectedTab) {
+                                                                        MaterialTheme.colorScheme.primary
+                                                                    } else {
+                                                                        MaterialTheme.colorScheme.surfaceVariant
+                                                                    }
+                                                                )
+                                                                .clickable { overflowTab = idx }
+                                                                .padding(vertical = 10.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                label,
+                                                                color = if (selectedTab) {
+                                                                    MaterialTheme.colorScheme.onPrimary
+                                                                } else {
+                                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                                },
+                                                                fontWeight = if (selectedTab) FontWeight.Bold else FontWeight.Normal
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                if (overflowTab == 0) {
+                                                    SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        AppFilterChip(
+                                                            selected = granthaFont,
+                                                            onClick = { onGranthaFontChanged(true) },
+                                                            label = { Text(t(lang, "ग्रन्थाक्षरम्", "Grantha serif")) }
+                                                        )
+                                                        AppFilterChip(
+                                                            selected = !granthaFont,
+                                                            onClick = { onGranthaFontChanged(false) },
+                                                            label = { Text(t(lang, "यन्त्राक्षरम्", "Device face")) }
+                                                        )
+                                                    }
+                                                    SettingLabelWithReset(
+                                                        label = t(
+                                                            lang,
+                                                            "अक्षर-परिमाणम् : ${fontSize.toInt()}",
+                                                            "Text size: ${fontSize.toInt()}"
+                                                        ),
+                                                        resetEnabled = abs(fontSize - DEFAULT_FONT_SIZE) > 0.01f,
+                                                        resetDescription = t(
+                                                            lang,
+                                                            "अक्षर-परिमाणं १८ इति पुनःस्थापय",
+                                                            "Reset text size to 18"
+                                                        ),
+                                                        onReset = { onFontSizeChanged(DEFAULT_FONT_SIZE) }
+                                                    )
+                                                    Slider(
+                                                        value = fontSize,
+                                                        onValueChange = onFontSizeChanged,
+                                                        valueRange = 14f..28f
+                                                    )
+                                                    SettingLabelWithReset(
+                                                        label = t(
+                                                            lang,
+                                                            "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}",
+                                                            "Line spacing: ${"%.2f".format(lineSpacing)}"
+                                                        ),
+                                                        resetEnabled = abs(lineSpacing - DEFAULT_LINE_SPACING) > 0.005f,
+                                                        resetDescription = t(
+                                                            lang,
+                                                            "पङ्क्ति-अन्तरालं १.५५ इति पुनःस्थापय",
+                                                            "Reset line spacing to 1.55"
+                                                        ),
+                                                        onReset = { onLineSpacingChanged(DEFAULT_LINE_SPACING) }
+                                                    )
+                                                    Slider(
+                                                        value = lineSpacing,
+                                                        onValueChange = onLineSpacingChanged,
+                                                        valueRange = 1.3f..2.0f
+                                                    )
+                                                    Text(
+                                                        t(
+                                                            lang,
+                                                            "अक्षर-विन्यासः : ${(uiScale * 100).toInt()}%",
+                                                            "Interface text: ${(uiScale * 100).toInt()}%"
+                                                        ),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        modifier = Modifier.padding(top = 10.dp)
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth()
+                                                            .horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        listOf(1f, 1.1f, 1.2f).forEach { step ->
+                                                            AppFilterChip(
+                                                                selected = kotlin.math.abs(uiScale - step) < 0.01f,
+                                                                onClick = { onUiScaleChanged(step) },
+                                                                label = { Text("${(step * 100).toInt()}%") }
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    SettingsSectionTitle(t(lang, "वर्ण-विन्यासः", "Display"))
+                                                    Text(t(lang, "वर्णः", "Theme"), style = MaterialTheme.typography.labelLarge)
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth()
+                                                            .horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        ReadingTheme.entries.forEach { theme ->
+                                                            AppFilterChip(
+                                                                selected = readingTheme == theme,
+                                                                onClick = { onThemeChanged(theme) },
+                                                                label = { Text(themeLabel(lang, theme)) }
+                                                            )
+                                                        }
+                                                    }
+                                                    if (readingTheme == ReadingTheme.SEPIA) {
+                                                        SettingLabelWithReset(
+                                                            label = t(
+                                                                lang,
+                                                                "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
+                                                                "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
+                                                            ),
+                                                            resetEnabled = abs(sepiaWarmth - DEFAULT_SEPIA_WARMTH) > 0.001f,
+                                                            resetDescription = t(
+                                                                lang,
+                                                                "पत्र-च्छायां १५% इति पुनःस्थापय",
+                                                                "Reset sepia warmth to 15%"
+                                                            ),
+                                                            onReset = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) }
+                                                        )
+                                                        Slider(
+                                                            value = sepiaWarmth,
+                                                            onValueChange = onSepiaWarmthChanged,
+                                                            valueRange = 0f..1f
+                                                        )
+                                                    }
+                                                    if (brightness >= 0f) {
+                                                        Text(
+                                                            t(
+                                                                lang,
+                                                                "दीप्तिः : ${(brightness * 100).toInt()}%",
+                                                                "Brightness: ${(brightness * 100).toInt()}%"
+                                                            ),
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            modifier = Modifier.padding(top = 10.dp)
+                                                        )
+                                                        Slider(
+                                                            value = brightness.coerceIn(0.05f, 1f),
+                                                            onValueChange = onBrightnessChanged,
+                                                            valueRange = 0.05f..1f
+                                                        )
+                                                    }
+                                                    SettingsSwitchRow(
+                                                        label = t(lang, "व्यवस्था-दीप्तिः", "System brightness"),
+                                                        checked = brightness < 0f,
+                                                        onCheckedChange = { useSystem ->
+                                                            onBrightnessChanged(if (useSystem) -1f else 0.15f)
+                                                        }
+                                                    )
+                                                    if (splitColumns) {
+                                                        SettingsSwitchRow(
+                                                            label = t(lang, "पार्श्वे दृश्यम्", "Side-by-side commentaries"),
+                                                            checked = sideBySide,
+                                                            onCheckedChange = { sideBySide = it }
+                                                        )
+                                                    }
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            showOverflowMenu = false
+                                                            showSettingsSheet = true
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Settings,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(t(lang, "पठन-विन्यासः", "Reading settings"))
+                                                    }
+                                                }
                                             }
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -1716,21 +1939,6 @@ fun ReaderScreen(
             onOrientationLockChanged = onOrientationLockChanged,
             brightness = brightness,
             onBrightnessChanged = onBrightnessChanged,
-            layers = ReaderLayersState(
-                showMoola = showMoola,
-                showBhashya = showBhashya,
-                enabledTeekas = enabledTeekas,
-                teekaOptions = teekaOptions,
-                sideBySide = sideBySide,
-                useTwoPane = splitColumns,
-                proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
-            ),
-            onLayersChanged = { updated ->
-                showMoola = updated.showMoola
-                showBhashya = updated.showBhashya
-                enabledTeekas = updated.enabledTeekas
-                sideBySide = updated.sideBySide
-            },
             onDismiss = { showSettingsSheet = false }
         )
     }
@@ -2023,7 +2231,7 @@ private fun NavigatorContent(
                     if (sectionName.isNotBlank()) {
                         Text(
                             text = sectionName,
-                            fontFamily = GranthaSerifFamily,
+                            fontFamily = LocalScriptureFamily.current,
                             fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2071,7 +2279,7 @@ private fun NavigatorContent(
                         val selected = entry.id == activeEntry?.id
                         Text(
                             text = entry.adhikarana,
-                            fontFamily = GranthaSerifFamily,
+                            fontFamily = LocalScriptureFamily.current,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
@@ -2134,7 +2342,7 @@ private fun PaneNumberRow(
 private fun PaneLetter(letter: String) {
     Text(
         text = letter,
-        fontFamily = GranthaSerifFamily,
+        fontFamily = LocalScriptureFamily.current,
         fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -2170,7 +2378,7 @@ private fun PaneNumberBox(
     ) {
         Text(
             text = label,
-            fontFamily = GranthaSerifFamily,
+            fontFamily = LocalScriptureFamily.current,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
@@ -2188,7 +2396,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         if (entry.adhikarana.isNotBlank()) {
             Text(
                 text = entry.adhikarana,
-                fontFamily = GranthaSerifFamily,
+                fontFamily = LocalScriptureFamily.current,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = accentColor,
@@ -2198,7 +2406,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         }
         Text(
             text = entry.heading,
-            fontFamily = GranthaSerifFamily,
+            fontFamily = LocalScriptureFamily.current,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -2208,7 +2416,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         if (snippet.isNotBlank()) {
             Text(
                 text = snippet.replace('\n', ' '),
-                fontFamily = GranthaSerifFamily,
+                fontFamily = LocalScriptureFamily.current,
                 fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -2218,16 +2426,6 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
     }
 }
 
-/** Layer selection shared between the reader and its settings sheet. */
-data class ReaderLayersState(
-    val showMoola: Boolean,
-    val showBhashya: Boolean,
-    val enabledTeekas: Set<String>,
-    val teekaOptions: List<TeekaOption>,
-    val sideBySide: Boolean,
-    val useTwoPane: Boolean,
-    val proseLabelSa: String = "श्रीशाङ्करभाष्यम्"
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2268,9 +2466,12 @@ fun ReadingSettingsSheet(
     onOrientationLockChanged: (OrientationLock) -> Unit,
     brightness: Float,
     onBrightnessChanged: (Float) -> Unit,
+    onShowWelcome: (() -> Unit)? = null,
+    onShowUpdates: (() -> Unit)? = null,
+    onSaveCrashReport: (() -> Unit)? = null,
+    onOpenWebsite: (() -> Unit)? = null,
+    onOpenGitHub: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-    layers: ReaderLayersState? = null,
-    onLayersChanged: ((ReaderLayersState) -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2306,118 +2507,12 @@ fun ReadingSettingsSheet(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            // A line in the chosen mode, size and spacing, so the sliders can
-            // be judged here instead of after leaving the sheet.
-            val previewPalette = readingPalette(
-                resolveReadingTheme(readingTheme, isSystemInDarkTheme()),
-                sepiaWarmth
-            )
-            Surface(
-                color = previewPalette.page,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    // The two faces, one above the other: the bundled serif and
-                    // the device's own. If they look the same, the bundled
-                    // face is not being loaded at all, and that is what has to
-                    // be fixed rather than the choice.
-                    Text(
-                        text = t(lang, "ग्रन्थाक्षरम्", "Grantha serif"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = previewPalette.muted
-                    )
-                    Text(
-                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing, GranthaSerifFamily),
-                        color = previewPalette.text
-                    )
-                    Text(
-                        text = t(lang, "यन्त्राक्षरम्", "Device face"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = previewPalette.muted
-                    )
-                    Text(
-                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing, DeviceSerifFamily),
-                        color = previewPalette.text
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    // Two lines of verse and three of prose, because line
-                    // spacing can only be seen between lines.
-                    Text(
-                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥\n" +
-                            "अतो ब्रह्म जिज्ञासस्व । तत्त्वमसि ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
-                        color = previewPalette.text
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = t(
-                            lang,
-                            "पङ्क्त्यन्तरालं वर्धमाने पङ्क्तयः पृथक् पृथक् तिष्ठन्ति, यथा पुस्तके पठ्यमाने । " +
-                                "अक्षर-परिमाणं तु अक्षराणि एव वर्धयति ॥",
-                            "As line spacing grows the lines stand further apart, as in a printed book. " +
-                                "Text size grows the letters themselves."
-                        ),
-                        style = scriptureProseStyle(fontSize - 1f, lineSpacing, family = scriptureFamily),
-                        color = previewPalette.muted
-                    )
-                }
-            }
-
-            // The sample stays above the scrolling controls, so text size and
-            // line spacing can be judged while their sliders are in reach.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-            if (layers != null && onLayersChanged != null) {
-                val layerState = layers
-                val layerChanged = onLayersChanged
-                SettingsSectionTitle(t(lang, "दृश्यम्", "Layers"))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppFilterChip(
-                        selected = layerState.showMoola,
-                        onClick = { layerChanged(layerState.copy(showMoola = !layerState.showMoola)) },
-                        label = { Text(t(lang, "मूलम्", "Moola")) }
-                    )
-                    AppFilterChip(
-                        selected = layerState.showBhashya,
-                        onClick = { layerChanged(layerState.copy(showBhashya = !layerState.showBhashya)) },
-                        label = { Text(t(lang, layerState.proseLabelSa, "Shankara Bhashya")) }
-                    )
-                    layerState.teekaOptions.forEach { opt ->
-                        val isSelected = opt.id in layerState.enabledTeekas
-                        AppFilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                val updated = if (isSelected) {
-                                    layerState.enabledTeekas - opt.id
-                                } else {
-                                    layerState.enabledTeekas + opt.id
-                                }
-                                layerChanged(layerState.copy(enabledTeekas = updated))
-                            },
-                            label = { Text(opt.nameSa) }
-                        )
-                    }
-                    if (layerState.useTwoPane && layerState.teekaOptions.isNotEmpty()) {
-                        AppFilterChip(
-                            selected = layerState.sideBySide,
-                            onClick = { layerChanged(layerState.copy(sideBySide = !layerState.sideBySide)) },
-                            label = { Text(t(lang, "पार्श्वे", "Side by side")) }
-                        )
-                    }
-                }
-            }
 
             SettingsSectionTitle(t(lang, "पठनम्", "Reading"))
             SettingsSwitchRow(
@@ -2651,6 +2746,66 @@ fun ReadingSettingsSheet(
                     )
                 }
             }
+            if (onShowWelcome != null || onShowUpdates != null || onOpenWebsite != null || onOpenGitHub != null) {
+                SettingsSectionTitle(t(lang, "अधिकम्", "More"))
+                if (onShowWelcome != null) {
+                    SettingsMoreRow(
+                        label = t(lang, "स्वागत-परिचयः", "Welcome"),
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_namaste),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    ) {
+                        onDismiss()
+                        onShowWelcome()
+                    }
+                }
+                if (onShowUpdates != null) {
+                    SettingsMoreRow(
+                        label = t(lang, "अद्यतनानि", "Updates"),
+                        icon = { Icon(Icons.Default.Info, contentDescription = null) }
+                    ) {
+                        onDismiss()
+                        onShowUpdates()
+                    }
+                }
+                if (onSaveCrashReport != null) {
+                    SettingsMoreRow(
+                        label = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
+                        icon = { Icon(Icons.Default.Save, contentDescription = null) }
+                    ) {
+                        onDismiss()
+                        onSaveCrashReport()
+                    }
+                }
+                if (onOpenWebsite != null) {
+                    SettingsMoreRow(
+                        label = t(lang, "जालस्थानम्", "Website"),
+                        icon = { Icon(Icons.Default.Public, contentDescription = null) }
+                    ) {
+                        onDismiss()
+                        onOpenWebsite()
+                    }
+                }
+                if (onOpenGitHub != null) {
+                    SettingsMoreRow(
+                        label = "GitHub",
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_github),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    ) {
+                        onDismiss()
+                        onOpenGitHub()
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             }
         }
@@ -2764,6 +2919,28 @@ private fun SettingsSectionTitle(text: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
     )
+}
+
+@Composable
+private fun SettingsMoreRow(
+    label: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+            icon()
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(label)
+        Spacer(Modifier.weight(1f))
+        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

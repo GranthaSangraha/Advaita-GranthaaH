@@ -65,12 +65,14 @@ struct AppPalette {
     }
 }
 
-/// The two faces the scripture can be set in: the bundled Noto Serif
-/// Devanagari (drawn for Sanskrit, four weights) and the device's own
-/// Devanagari. `scripture` is which one the reader chose for the page; the
-/// chrome keeps the device's face either way, so only the reading text changes.
+/// The two faces the scripture can be set in: the bundled Eczar serif
+/// (drawn for both Devanagari and Latin, four weights, and with the
+/// classical visarga — the head-line breaks above the two dots) and the
+/// device's own Devanagari. `scripture` is which one the reader chose for the
+/// page; the chrome keeps the device's face either way, so only the reading
+/// text changes.
 enum GranthaFace {
-    static let serif = "Noto Serif Devanagari"
+    static let serif = "Eczar"
     static let device = "Kohinoor Devanagari"
     static var scripture: String = serif
 }

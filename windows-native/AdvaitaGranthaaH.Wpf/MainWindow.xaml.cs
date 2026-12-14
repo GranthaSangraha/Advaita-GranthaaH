@@ -57,6 +57,12 @@ public partial class MainWindow : Window
     private bool _showAaPanel;
     private UniformGrid? _bookGrid;
 
+    // The one search window of this reader, kept alive while the search is
+    // open (or minimized to its chip), and the chip that carries it back.
+    private SearchWindow? _searchWindow;
+    private MinimizedSearchChip? _searchChip;
+    private Point? _chipPosition;
+
     // Reader state & live controls (updated in-place without rebuilding the visual tree)
     private ReaderStyleState? _readerStyle;
     private ReaderCardContext? _readerCardContext;
@@ -106,10 +112,13 @@ public partial class MainWindow : Window
     private bool _aaHasWarmthRow;
     private TextBlock? _warmthLabel;
     private Slider? _warmthSlider;
+    private Button? _warmthReset;
     private TextBlock? _fontLabel;
     private Slider? _fontSlider;
+    private Button? _fontReset;
     private TextBlock? _lineLabel;
     private Slider? _lineSlider;
+    private Button? _lineReset;
     private bool _syncingAaUi;
 
     public MainWindow(AppState state, App app)
@@ -117,6 +126,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _state = state;
         _app = app;
+        RootGrid.LayoutTransform = new ScaleTransform(_state.Prefs.UiScale, _state.Prefs.UiScale);
 
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.0) };
         _toastTimer.Tick += (_, _) =>
@@ -137,6 +147,7 @@ public partial class MainWindow : Window
         };
 
         _state.ScrollToEntryRequested += OnScrollToEntryRequested;
+        _state.PropertyChanged += OnSearchStateChanged;
         L.Changed += OnLanguageChanged;
         Title = L.T("अद्वैतग्रन्थाः", "Advaita GranthaaH");
         PreviewKeyDown += MainWindow_PreviewKeyDown;
@@ -146,10 +157,16 @@ public partial class MainWindow : Window
         RenderAll();
     }
 
+    /// <summary>Called once at startup: the shared updater checks quietly
+    /// when its interval is due (off by default).</summary>
+    public void AutoCheckForUpdates() => SharedUpdates.For(_state).AutoCheckIfDue();
+
     private void MainWindow_Closed(object? sender, EventArgs e)
     {
         _state.ScrollToEntryRequested -= OnScrollToEntryRequested;
         L.Changed -= OnLanguageChanged;
+        _state.PropertyChanged -= OnSearchStateChanged;
+        _searchWindow?.Close();
         _toastTimer.Stop();
         _savePrefsTimer.Stop();
         if (_hasPendingPrefsSave)
@@ -260,30 +277,92 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Opens the search, or brings the one open back — from the bar, from
+    /// Ctrl+F, or from its own minimized chip. The window is modeless and
+    /// kept alive, so picking a result reads in the page and comes back to
+    /// the same answer.
+    /// </summary>
+    /// <summary>
+    /// The search state changed: its sheet is shown or hidden, its chip
+    /// appears in the reader's bar when minimized, and both go away when the
+    /// search is closed. The chip is rebuilt so its words always say the
+    /// answer as it stands.
+    /// </summary>
+    private void OnSearchStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppState.SearchOpen) or nameof(AppState.SearchMinimized)
+            or nameof(AppState.SearchHits) or nameof(AppState.SearchQuery))
+        {
+            RefreshSearchChip();
+        }
+    }
+
+    private void RefreshSearchChip()
+    {
+        SearchChipHost.Children.Clear();
+        _searchChip = null;
+
+        if (!_state.SearchOpen || !_state.SearchMinimized) return;
+
+        var start = _chipPosition ?? new Point(16, 64);
+        // Keep the chip inside the window it floats over.
+        double maxLeft = Math.Max(0, SearchChipHost.ActualWidth - 160);
+        double maxTop = Math.Max(0, SearchChipHost.ActualHeight - 40);
+        start = new Point(
+            double.IsFinite(start.X) ? Math.Clamp(start.X, 0, maxLeft) : 16,
+            double.IsFinite(start.Y) ? Math.Clamp(start.Y, 0, maxTop) : 64);
+
+        _searchChip = new MinimizedSearchChip(_state, CurrentPalette, OpenSearchDialog, start);
+        Canvas.SetLeft(_searchChip, start.X);
+        Canvas.SetTop(_searchChip, start.Y);
+        SearchChipHost.Children.Add(_searchChip);
+
+        _searchChip.MouseLeftButtonUp += (_, _) =>
+        {
+            if (_searchChip is not null) _chipPosition = _searchChip.Position;
+        };
+    }
+
     private void OpenSearchDialog()
     {
         _showAaPanel = false;
         AaPopoverHost.Visibility = Visibility.Collapsed;
         AaOverlay.Visibility = Visibility.Collapsed;
-        var dlg = new SearchWindow(_state, CurrentPalette) { Owner = this };
-        if (dlg.ShowDialog() == true && dlg.SelectedHit is { } hit)
+        _state.OpenSearch();
+
+        if (_searchWindow is null)
         {
-            // The query as it stands when the result is chosen: the reader's own
-            // field was typed into while the window was open.
-            var query = _state.SearchQuery.Trim();
-            _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
-            RenderAll();
-            // The verse is opened at its top, and the words that were searched
-            // for stand a pageful down inside a long tika: the page is moved on
-            // to the line that holds them, so they are read, not hunted for.
-            if (!string.IsNullOrEmpty(query))
-            {
-                var flatIndex = FlatIndexOfEntry(hit.ChapterNumber, hit.EntryIndex);
-                if (flatIndex >= 0)
-                {
-                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollToMatchedWords(flatIndex, query));
-                }
-            }
+            _searchWindow = new SearchWindow(_state, CurrentPalette, OnSearchHitPicked) { Owner = this };
+            _searchWindow.Closed += (_, _) => _searchWindow = null;
+        }
+        else
+        {
+            // The palette and language may have moved since it was made.
+            _searchWindow = new SearchWindow(_state, CurrentPalette, OnSearchHitPicked) { Owner = this };
+            _searchWindow.Closed += (_, _) => _searchWindow = null;
+        }
+        _searchWindow.Show();
+        _searchWindow.Activate();
+    }
+
+    /// <summary>A result was picked: open the grantha on the very chunk that
+    /// holds the occurrence, and centre that chunk in the page.</summary>
+    private void OnSearchHitPicked(SearchHit hit)
+    {
+        // The query as it stands when the result is chosen: the reader's own
+        // field was typed into while the window was open.
+        var query = _state.SearchQuery.Trim();
+        SelectableDevaChunk.SetHighlightQuery(RootGrid, query);
+        _state.OpenHit(hit, out int flatIndex);
+        RenderAll();
+        // The verse is opened at its top, and the words stand a pageful down
+        // inside a long ṭīkā: the page is moved on to the chunk that holds
+        // them, so they are read, not hunted for.
+        if (flatIndex >= 0 && !string.IsNullOrEmpty(query))
+        {
+            var (slice, chunk) = _state.HitChunk(hit) ?? (0, 0);
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollToMatchedWords(flatIndex, query, slice, chunk, hit));
         }
     }
 
@@ -297,15 +376,16 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Brings the prose that holds the searched words to the middle of the page.
-    /// The verse is drawn as slices, each its own row, and the words stand in
-    /// one of them: that row is scrolled to, and the chunk inside it is centred,
-    /// so the line the match sits on is on the screen without a scroll.
+    /// Brings the chunk that holds the searched words to the middle of the
+    /// page. The verse is drawn as slices, each its own row, and the words
+    /// stand in one chunk of one slice: that row is scrolled to, and the
+    /// chunk inside it is centred by its own share of its slice, so the line
+    /// the match sits on is on the screen without a scroll.
     /// </summary>
-    private void ScrollToMatchedWords(int flatIndex, string query)
+    private void ScrollToMatchedWords(int flatIndex, string query, int sliceIndex, int chunkIndex, SearchHit hit)
     {
         if (_entriesListBox is null || _readerItems.Count == 0) return;
-        var row = FindRowContaining(flatIndex, query);
+        var row = FindRowContaining(flatIndex, sliceIndex, hit);
         if (row is null) return;
 
         _suppressScrollFollow = true;
@@ -317,7 +397,7 @@ public partial class MainWindow : Window
             if (scrollViewer is null) return;
             if (_entriesListBox.ItemContainerGenerator.ContainerFromItem(row) is not FrameworkElement container) return;
 
-            var chunk = FindChunkContaining(container, query);
+            var chunk = FindChunkAt(container, sliceIndex, chunkIndex, query);
             var element = chunk is null ? container : (FrameworkElement)chunk;
             var pos = element.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
             double desiredY = Math.Max(0, (scrollViewer.ViewportHeight - element.ActualHeight) / 2);
@@ -332,55 +412,65 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The row of a verse whose prose holds the query, if any holds it.</summary>
-    private object? FindRowContaining(int flatIndex, string query)
+    /// <summary>
+    /// The row of a verse at the slice the hit names. Stacked, the slices are
+    /// one row each, bhāṣya slices then ṭīkā slices; side by side the two
+    /// share a row, so the row is the slice's own index within its box.
+    /// </summary>
+    private object? FindRowContaining(int flatIndex, int sliceIndex, SearchHit hit)
     {
+        int stackedIndex = 0;
+        int sideIndex = 0;
+        int bhashyaSlices = CountBhashyaSlices(flatIndex);
         foreach (var item in _readerItems)
         {
             switch (item)
             {
                 case ReaderProseSliceRow row when row.FlatIndex == flatIndex:
-                    if (SliceHasQuery(row.Slice, query)) return row;
+                    bool wanted = hit.LayerEn == "Teeka"
+                        ? stackedIndex == bhashyaSlices + sliceIndex
+                        : stackedIndex == sliceIndex;
+                    if (wanted) return row;
+                    stackedIndex++;
                     break;
                 case ReaderSplitSliceRow row when row.FlatIndex == flatIndex:
-                    if ((row.BhashyaSlice is not null && SliceHasQuery(row.BhashyaSlice, query)) ||
-                        (row.TeekaSlice is not null && SliceHasQuery(row.TeekaSlice, query)))
-                    {
-                        return row;
-                    }
+                    if (sideIndex == sliceIndex) return row;
+                    sideIndex++;
                     break;
             }
         }
         return null;
     }
 
-    private static bool SliceHasQuery(ProseSlice slice, string query)
+    private int CountBhashyaSlices(int flatIndex)
     {
-        var needle = query.Replace('\u00A0', ' ');
-        foreach (var paragraph in slice.Paragraphs)
-        {
-            if (paragraph.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
+        if (flatIndex < 0 || flatIndex >= _state.FlatEntries.Count) return 0;
+        var entry = _state.FlatEntries[flatIndex].Entry;
+        if (!_state.ShowBhashya || string.IsNullOrEmpty(entry.Bhashya)) return 0;
+        return ProseSlicer.Slice(entry.Bhashya, 1600).Count;
     }
 
-    /// <summary>The drawn chunk that holds the query, in reading order.</summary>
-    private static SelectableDevaChunk? FindChunkContaining(DependencyObject root, string query)
+    /// <summary>The drawn chunk at the slice's <paramref name="chunkIndex"/>,
+    /// counted in reading order inside the row — the chunk the search named.
+    /// Falls back to the first chunk that holds the query.</summary>
+    private static SelectableDevaChunk? FindChunkAt(DependencyObject root, int sliceIndex, int chunkIndex, string query)
     {
+        var chunks = new List<SelectableDevaChunk>();
+        CollectChunks(root, chunks);
+        if (chunkIndex >= 0 && chunkIndex < chunks.Count) return chunks[chunkIndex];
         var needle = query.Replace('\u00A0', ' ');
+        return chunks.FirstOrDefault(c => c.Text.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void CollectChunks(DependencyObject root, List<SelectableDevaChunk> into)
+    {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is SelectableDevaChunk chunk &&
-                chunk.Text.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase))
-            {
-                return chunk;
-            }
-            var found = FindChunkContaining(child, query);
-            if (found is not null) return found;
+            if (child is SelectableDevaChunk chunk) into.Add(chunk);
+            CollectChunks(child, into);
         }
-        return null;
     }
 
     private void AaOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -802,15 +892,15 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The page's face: the bundled Noto Serif Devanagari, or the
-    /// device's own Devanagari. Only the scripture changes.</summary>
+    /// <summary>The page's face: the bundled Eczar serif, or the device's
+    /// own Devanagari. Only the scripture changes.</summary>
     private void ApplyGranthaFont(bool grantha)
     {
         if (_state.Prefs.GranthaFont == grantha) return;
         _state.Prefs.GranthaFont = grantha;
         ScheduleSavePrefs();
         UiHelpers.DevaFamily = grantha
-            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Eczar")
             : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
         // The window's own font comes from the resource, so it follows here.
         if (Application.Current is { } app)
@@ -1087,7 +1177,8 @@ public partial class MainWindow : Window
         tourBtn.Margin = new Thickness(0, 0, 6, 0);
         leftIcons.Children.Add(tourBtn);
 
-        // Windows has no in-app updater yet; Updates opens the download page.
+        // The in-app updater (macOS parity): checks GitHub, verifies the
+        // setup's SHA-256, installs and relaunches. Off by default.
         var updatesBtn = UiHelpers.CreateFooterButton(
             new TextBlock
             {
@@ -1101,7 +1192,11 @@ public partial class MainWindow : Window
             L.T("अद्यतनानि", "Updates"),
             false,
             pal,
-            () => OpenExternalUrl(WebsiteUrl));
+            () =>
+            {
+                var win = new UpdatesWindow(SharedUpdates.For(_state), CurrentPalette) { Owner = this };
+                win.ShowDialog();
+            });
         leftIcons.Children.Add(updatesBtn);
 
         var rightIcons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -1366,8 +1461,9 @@ public partial class MainWindow : Window
         }
         stack.Children.Add(chapterRow);
 
-        // How far the book has been read: a thin bar and its percentage, or
-        // "not opened yet" for a grantha with no reading behind it.
+        // How far the book has been read: a thin bar and its percentage.
+        // A grantha with no reading behind it shows neither, as on macOS
+        // (user instruction, 2026-12-14: drop "not opened yet").
         if (_state.BookProgress.TryGetValue(book.Id, out var progress))
         {
             var progRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
@@ -1413,17 +1509,6 @@ public partial class MainWindow : Window
             });
             progRow.Children.Add(barGrid);
             stack.Children.Add(progRow);
-        }
-        else
-        {
-            stack.Children.Add(new TextBlock
-            {
-                Text = L.T("अद्यापि न उद्घाटितम्", "Not opened yet"),
-                FontFamily = UiHelpers.DevaFont,
-                FontSize = 12,
-                Foreground = pal.Muted,
-                Margin = new Thickness(0, 8, 0, 0)
-            });
         }
 
         if (showAuthor && !string.IsNullOrEmpty(book.AuthorSa))
@@ -2286,7 +2371,7 @@ public partial class MainWindow : Window
             }
 
             var entry = flat.Entry;
-            string teekaText = entry.Teekas.TryGetValue(teekaId, out var tv) ? tv : entry.Teeka;
+            string teekaText = entry.Teekas.TryGetValue(teekaId, out var tv) ? tv : "";
             bool showBh = _state.ShowBhashya && !string.IsNullOrEmpty(entry.Bhashya);
             bool showTk = _state.ShowTeeka && !string.IsNullOrEmpty(teekaText);
             bool hasBody = showBh || showTk;
@@ -2499,6 +2584,9 @@ public partial class MainWindow : Window
         _aaThemeBtns.Clear();
         _warmthLabel = null;
         _warmthSlider = null;
+        _warmthReset = null;
+        _fontReset = null;
+        _lineReset = null;
         _aaHasWarmthRow = needsWarmthRow;
 
         var stack = new StackPanel { Orientation = Orientation.Vertical };
@@ -2600,16 +2688,6 @@ public partial class MainWindow : Window
             faceGrid.Children.Add(btn);
         }
         faceStack.Children.Add(faceGrid);
-        // A line in the chosen face, so the difference is seen as it is chosen.
-        faceStack.Children.Add(new TextBlock
-        {
-            Text = "ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = _state.Prefs.FontSize * 0.8,
-            Foreground = pal.Text,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 8, 0, 0)
-        });
         stack.Children.Add(faceStack);
 
         // Sepia Warmth
@@ -2654,9 +2732,40 @@ public partial class MainWindow : Window
                     SyncAaPopoverValues(nextPal);
                 }
             };
-            stack.Children.Add(_warmthLabel);
+            _warmthReset = CreateAaResetGlyph(pal,
+                L.T("पत्रोष्णतां ५०% इति पुनःस्थापय", "Reset sepia warmth to 50%"),
+                () => { if (_warmthSlider is not null) _warmthSlider.Value = 0.5; });
+            var warmthRow = new StackPanel { Orientation = Orientation.Horizontal };
+            warmthRow.Children.Add(_warmthLabel);
+            warmthRow.Children.Add(_warmthReset);
+            stack.Children.Add(warmthRow);
             stack.Children.Add(_warmthSlider);
         }
+
+        // Interface scale is independent of the scripture's text size.
+        var scaleLabel = new TextBlock
+        {
+            Text = $"{L.T("अन्तरफलकप्रमाणम्", "Interface size")} : {L.Num((int)Math.Round(_state.Prefs.UiScale * 100))}%",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 12,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var scaleSlider = new Slider
+        {
+            Minimum = 0.8, Maximum = 1.4, SmallChange = 0.05,
+            TickFrequency = 0.05, IsSnapToTickEnabled = true,
+            Value = _state.Prefs.UiScale, Margin = new Thickness(0, 0, 0, 12)
+        };
+        scaleSlider.ValueChanged += (_, e) =>
+        {
+            _state.Prefs.UiScale = e.NewValue;
+            RootGrid.LayoutTransform = new ScaleTransform(e.NewValue, e.NewValue);
+            scaleLabel.Text = $"{L.T("अन्तरफलकप्रमाणम्", "Interface size")} : {L.Num((int)Math.Round(e.NewValue * 100))}%";
+            ScheduleSavePrefs();
+        };
+        stack.Children.Add(scaleLabel);
+        stack.Children.Add(scaleSlider);
 
         // Font Size
         _fontLabel = new TextBlock
@@ -2683,9 +2792,16 @@ public partial class MainWindow : Window
             if (_syncingAaUi) return;
             _state.Prefs.FontSize = e.NewValue;
             ScheduleSavePrefs();
+            UpdateAaResetGlyphs();
             ApplyTypographyChange();
         };
-        stack.Children.Add(_fontLabel);
+        _fontReset = CreateAaResetGlyph(pal,
+            L.T("अक्षरप्रमाणं १९ इति पुनःस्थापय", "Reset text size to 19"),
+            () => { if (_fontSlider is not null) _fontSlider.Value = 19; });
+        var fontRow = new StackPanel { Orientation = Orientation.Horizontal };
+        fontRow.Children.Add(_fontLabel);
+        fontRow.Children.Add(_fontReset);
+        stack.Children.Add(fontRow);
         stack.Children.Add(_fontSlider);
 
         // Line Spacing
@@ -2712,10 +2828,18 @@ public partial class MainWindow : Window
             if (_syncingAaUi) return;
             _state.Prefs.LineSpacing = e.NewValue;
             ScheduleSavePrefs();
+            UpdateAaResetGlyphs();
             ApplyTypographyChange();
         };
-        stack.Children.Add(_lineLabel);
+        _lineReset = CreateAaResetGlyph(pal,
+            L.T("पङ्क्त्यन्तरं ६ इति पुनःस्थापय", "Reset line spacing to 6"),
+            () => { if (_lineSlider is not null) _lineSlider.Value = 6; });
+        var lineRow = new StackPanel { Orientation = Orientation.Horizontal };
+        lineRow.Children.Add(_lineLabel);
+        lineRow.Children.Add(_lineReset);
+        stack.Children.Add(lineRow);
         stack.Children.Add(_lineSlider);
+        UpdateAaResetGlyphs();
 
         _aaCard = new Border
         {
@@ -2732,6 +2856,44 @@ public partial class MainWindow : Window
         AaPopoverHost.Children.Add(_aaCard);
         AaPopoverHost.Visibility = Visibility.Visible;
         AaOverlay.Visibility = Visibility.Visible;
+    }
+
+    /// The clockwise reset circle beside a numeric display value, as on
+    /// Android and macOS: dimmed and inactive while the value is the
+    /// default, one click restores it (2026-12-14).
+    private Button CreateAaResetGlyph(WpfPalette pal, string toolTip, Action onReset)
+    {
+        var glyph = new TextBlock
+        {
+            Text = "\u21BB",
+            FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var btn = UiHelpers.CreatePlainButton(glyph);
+        btn.Width = 22;
+        btn.Height = 22;
+        btn.VerticalContentAlignment = VerticalAlignment.Center;
+        btn.ToolTip = toolTip;
+        btn.Click += (_, _) => onReset();
+        return btn;
+    }
+
+    private static void SyncAaResetGlyph(Button? btn, bool atDefault)
+    {
+        if (btn is null) return;
+        btn.IsEnabled = !atDefault;
+        btn.Opacity = atDefault ? 0.35 : 1.0;
+    }
+
+    private void UpdateAaResetGlyphs()
+    {
+        SyncAaResetGlyph(_warmthReset, Math.Abs(_state.Prefs.SepiaWarmth - 0.5) <= 0.001);
+        SyncAaResetGlyph(_fontReset, Math.Abs(_state.Prefs.FontSize - 19) <= 0.01);
+        SyncAaResetGlyph(_lineReset, Math.Abs(_state.Prefs.LineSpacing - 6) <= 0.01);
     }
 
     private void SyncAaPopoverValues(WpfPalette pal)
@@ -2776,6 +2938,11 @@ public partial class MainWindow : Window
                 _lineLabel.Text = $"{L.T("पङ्क्त्यन्तरम्", "Line spacing")} : {L.Num((int)Math.Round(_state.Prefs.LineSpacing))}";
             }
             if (_lineSlider is not null) _lineSlider.Value = _state.Prefs.LineSpacing;
+            foreach (var resetBtn in new[] { _warmthReset, _fontReset, _lineReset })
+            {
+                if (resetBtn?.Content is TextBlock glyph) glyph.Foreground = pal.Muted;
+            }
+            UpdateAaResetGlyphs();
         }
         finally
         {

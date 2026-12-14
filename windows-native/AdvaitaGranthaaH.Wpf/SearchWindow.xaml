@@ -19,6 +19,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <Border x:Name="QueryBorder" Grid.Column="0" CornerRadius="10" BorderThickness="1" Padding="12,8">
@@ -50,7 +51,13 @@
                       Checked="CurrentBookCheck_Changed"
                       Unchecked="CurrentBookCheck_Changed"/>
 
-            <Button x:Name="CloseBtn" Grid.Column="2" Click="CloseBtn_Click" Focusable="False" Cursor="Hand" BorderThickness="0" Background="Transparent" Padding="0">
+            <Button x:Name="MinimizeBtn" Grid.Column="2" Click="MinimizeBtn_Click" Focusable="False" Cursor="Hand" BorderThickness="0" Background="Transparent" Padding="0" Margin="0,0,8,0">
+                <Border x:Name="MinimizeBtnBorder" CornerRadius="8" BorderThickness="1" Padding="12,7">
+                    <TextBlock x:Name="MinimizeBtnText" Text="" FontFamily="{StaticResource DevaFont}" FontSize="12.5" FontWeight="SemiBold"/>
+                </Border>
+            </Button>
+
+            <Button x:Name="CloseBtn" Grid.Column="3" Click="CloseBtn_Click" Focusable="False" Cursor="Hand" BorderThickness="0" Background="Transparent" Padding="0">
                 <Border x:Name="CloseBtnBorder" CornerRadius="8" BorderThickness="1" Padding="12,7">
                     <TextBlock x:Name="CloseBtnText" Text="" FontFamily="{StaticResource DevaFont}" FontSize="12.5" FontWeight="SemiBold"/>
                 </Border>
