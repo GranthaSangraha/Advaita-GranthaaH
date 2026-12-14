@@ -112,10 +112,13 @@ public partial class MainWindow : Window
     private bool _aaHasWarmthRow;
     private TextBlock? _warmthLabel;
     private Slider? _warmthSlider;
+    private Button? _warmthReset;
     private TextBlock? _fontLabel;
     private Slider? _fontSlider;
+    private Button? _fontReset;
     private TextBlock? _lineLabel;
     private Slider? _lineSlider;
+    private Button? _lineReset;
     private bool _syncingAaUi;
 
     public MainWindow(AppState state, App app)
@@ -2581,6 +2584,9 @@ public partial class MainWindow : Window
         _aaThemeBtns.Clear();
         _warmthLabel = null;
         _warmthSlider = null;
+        _warmthReset = null;
+        _fontReset = null;
+        _lineReset = null;
         _aaHasWarmthRow = needsWarmthRow;
 
         var stack = new StackPanel { Orientation = Orientation.Vertical };
@@ -2736,7 +2742,13 @@ public partial class MainWindow : Window
                     SyncAaPopoverValues(nextPal);
                 }
             };
-            stack.Children.Add(_warmthLabel);
+            _warmthReset = CreateAaResetGlyph(pal,
+                L.T("पत्रोष्णतां ५०% इति पुनःस्थापय", "Reset sepia warmth to 50%"),
+                () => { if (_warmthSlider is not null) _warmthSlider.Value = 0.5; });
+            var warmthRow = new StackPanel { Orientation = Orientation.Horizontal };
+            warmthRow.Children.Add(_warmthLabel);
+            warmthRow.Children.Add(_warmthReset);
+            stack.Children.Add(warmthRow);
             stack.Children.Add(_warmthSlider);
         }
 
@@ -2790,9 +2802,16 @@ public partial class MainWindow : Window
             if (_syncingAaUi) return;
             _state.Prefs.FontSize = e.NewValue;
             ScheduleSavePrefs();
+            UpdateAaResetGlyphs();
             ApplyTypographyChange();
         };
-        stack.Children.Add(_fontLabel);
+        _fontReset = CreateAaResetGlyph(pal,
+            L.T("अक्षरप्रमाणं १९ इति पुनःस्थापय", "Reset text size to 19"),
+            () => { if (_fontSlider is not null) _fontSlider.Value = 19; });
+        var fontRow = new StackPanel { Orientation = Orientation.Horizontal };
+        fontRow.Children.Add(_fontLabel);
+        fontRow.Children.Add(_fontReset);
+        stack.Children.Add(fontRow);
         stack.Children.Add(_fontSlider);
 
         // Line Spacing
@@ -2819,10 +2838,18 @@ public partial class MainWindow : Window
             if (_syncingAaUi) return;
             _state.Prefs.LineSpacing = e.NewValue;
             ScheduleSavePrefs();
+            UpdateAaResetGlyphs();
             ApplyTypographyChange();
         };
-        stack.Children.Add(_lineLabel);
+        _lineReset = CreateAaResetGlyph(pal,
+            L.T("पङ्क्त्यन्तरं ६ इति पुनःस्थापय", "Reset line spacing to 6"),
+            () => { if (_lineSlider is not null) _lineSlider.Value = 6; });
+        var lineRow = new StackPanel { Orientation = Orientation.Horizontal };
+        lineRow.Children.Add(_lineLabel);
+        lineRow.Children.Add(_lineReset);
+        stack.Children.Add(lineRow);
         stack.Children.Add(_lineSlider);
+        UpdateAaResetGlyphs();
 
         _aaCard = new Border
         {
@@ -2839,6 +2866,44 @@ public partial class MainWindow : Window
         AaPopoverHost.Children.Add(_aaCard);
         AaPopoverHost.Visibility = Visibility.Visible;
         AaOverlay.Visibility = Visibility.Visible;
+    }
+
+    /// The clockwise reset circle beside a numeric display value, as on
+    /// Android and macOS: dimmed and inactive while the value is the
+    /// default, one click restores it (2026-12-14).
+    private Button CreateAaResetGlyph(WpfPalette pal, string toolTip, Action onReset)
+    {
+        var glyph = new TextBlock
+        {
+            Text = "\u21BB",
+            FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var btn = UiHelpers.CreatePlainButton(glyph);
+        btn.Width = 22;
+        btn.Height = 22;
+        btn.VerticalContentAlignment = VerticalAlignment.Center;
+        btn.ToolTip = toolTip;
+        btn.Click += (_, _) => onReset();
+        return btn;
+    }
+
+    private static void SyncAaResetGlyph(Button? btn, bool atDefault)
+    {
+        if (btn is null) return;
+        btn.IsEnabled = !atDefault;
+        btn.Opacity = atDefault ? 0.35 : 1.0;
+    }
+
+    private void UpdateAaResetGlyphs()
+    {
+        SyncAaResetGlyph(_warmthReset, Math.Abs(_state.Prefs.SepiaWarmth - 0.5) <= 0.001);
+        SyncAaResetGlyph(_fontReset, Math.Abs(_state.Prefs.FontSize - 19) <= 0.01);
+        SyncAaResetGlyph(_lineReset, Math.Abs(_state.Prefs.LineSpacing - 6) <= 0.01);
     }
 
     private void SyncAaPopoverValues(WpfPalette pal)
@@ -2883,6 +2948,11 @@ public partial class MainWindow : Window
                 _lineLabel.Text = $"{L.T("पङ्क्त्यन्तरम्", "Line spacing")} : {L.Num((int)Math.Round(_state.Prefs.LineSpacing))}";
             }
             if (_lineSlider is not null) _lineSlider.Value = _state.Prefs.LineSpacing;
+            foreach (var resetBtn in new[] { _warmthReset, _fontReset, _lineReset })
+            {
+                if (resetBtn?.Content is TextBlock glyph) glyph.Foreground = pal.Muted;
+            }
+            UpdateAaResetGlyphs();
         }
         finally
         {
