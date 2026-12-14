@@ -920,7 +920,20 @@ fun ReaderScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 AnimatedVisibility(visible = topBarVisible) {
+                    // Same sizing rule as the library bar: the bundled serif
+                    // is taller than the fixed bar and would clip this pair of
+                    // lines at larger interface scales.
+                    val barTitleStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    )
+                    val barSubtitleStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
                     TopAppBar(
+                        expandedHeight = twoLineTopBarHeight(
+                            title = book.titleSa,
+                            titleStyle = barTitleStyle,
+                            subtitle = subtitle,
+                            subtitleStyle = barSubtitleStyle
+                        ),
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = cardColor,
                             titleContentColor = textColor
@@ -938,14 +951,13 @@ fun ReaderScreen(
                             Column(modifier = Modifier.clickable { openNavigator() }) {
                                 Text(
                                     book.titleSa,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    style = barTitleStyle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     subtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    style = barSubtitleStyle,
                                     color = accentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

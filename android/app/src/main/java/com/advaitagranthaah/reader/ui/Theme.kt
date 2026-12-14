@@ -1,21 +1,28 @@
 package com.advaitagranthaah.reader.ui
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.advaitagranthaah.reader.R
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -95,6 +102,36 @@ fun granthaTypography(
     labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale),
     labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = family).uiScaled(scale)
 )
+
+/**
+ * The height a two-line top app bar needs so neither line is clipped.
+ *
+ * Material's bar has a standard 64 dp height and clips whatever does not fit.
+ * The bundled serif (Eczar) draws taller ascenders and descenders than the
+ * phone's own Devanagari, so the second line of the library bar — the grantha
+ * count — lost its lower half when "Grantha serif" was chosen (2026-12-14).
+ * The two lines are measured here with the same text engine the bar lays them
+ * out with, so the bar grows only as much as the chosen face and the reader's
+ * interface scale need; on the device face it stays at the standard height.
+ */
+@Composable
+fun twoLineTopBarHeight(
+    title: String,
+    titleStyle: TextStyle,
+    subtitle: String,
+    subtitleStyle: TextStyle,
+    padding: Dp = 4.dp
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textHeight = remember(measurer, title, titleStyle, subtitle, subtitleStyle) {
+        measurer.measure(AnnotatedString(title), titleStyle, maxLines = 1).size.height +
+            measurer.measure(AnnotatedString(subtitle), subtitleStyle, maxLines = 1).size.height
+    }
+    return with(density) {
+        maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, textHeight.toDp() + padding)
+    }
+}
 
 /** The three layers of a verse, sized from the reader's text-size setting. */
 fun scriptureMoolaStyle(

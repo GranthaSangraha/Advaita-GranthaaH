@@ -244,7 +244,30 @@ fun LibraryScreen(
 
     Scaffold(
         topBar = {
+            // The bar sizes itself to its two lines: the bundled serif draws
+            // taller than the device's face and a fixed 64 dp bar cut the
+            // count's descenders (twoLineTopBarHeight).
+            val barTitle = when {
+                isBookmarksTab -> t(lang, "चिह्नितानि", "Bookmarks")
+                isSearchTab -> t(lang, "अन्वेषणम्", "Search")
+                else -> t(lang, "अद्वैतग्रन्थाः", "Advaita GranthaaH")
+            }
+            val barSubtitle = if (isBookmarksTab) {
+                t(lang, "${bookmarks.size} चिह्नितानि", "${bookmarks.size} bookmarks")
+            } else {
+                t(lang, "${catalog.size} ग्रन्थाः", "${catalog.size} texts")
+            }
+            val barTitleStyle = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold
+            )
+            val barSubtitleStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
             TopAppBar(
+                expandedHeight = twoLineTopBarHeight(
+                    title = barTitle,
+                    titleStyle = barTitleStyle,
+                    subtitle = barSubtitle,
+                    subtitleStyle = barSubtitleStyle
+                ),
                 navigationIcon = {
                     // Search is a page reached from the bar now that its tab is
                     // gone, so it needs the way back that system back also gives.
@@ -260,21 +283,12 @@ fun LibraryScreen(
                 title = {
                     Column {
                         Text(
-                            text = when {
-                                isBookmarksTab -> t(lang, "चिह्नितानि", "Bookmarks")
-                                isSearchTab -> t(lang, "अन्वेषणम्", "Search")
-                                else -> t(lang, "अद्वैतग्रन्थाः", "Advaita GranthaaH")
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            text = barTitle,
+                            style = barTitleStyle
                         )
                         Text(
-                            text = if (isBookmarksTab) {
-                                t(lang, "${bookmarks.size} चिह्नितानि", "${bookmarks.size} bookmarks")
-                            } else {
-                                t(lang, "${catalog.size} ग्रन्थाः", "${catalog.size} texts")
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            text = barSubtitle,
+                            style = barSubtitleStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
