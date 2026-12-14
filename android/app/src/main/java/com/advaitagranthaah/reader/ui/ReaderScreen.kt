@@ -1071,53 +1071,6 @@ fun ReaderScreen(
                                                 }
                                                 HorizontalDivider()
 
-                                                SettingsSectionTitle(t(lang, "दृश्यम्", "Layers"))
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth()
-                                                        .horizontalScroll(rememberScrollState()),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    AppFilterChip(
-                                                        selected = showMoola,
-                                                        onClick = { showMoola = !showMoola },
-                                                        label = { Text(t(lang, "मूलम्", "Moola")) }
-                                                    )
-                                                    AppFilterChip(
-                                                        selected = showBhashya,
-                                                        onClick = { showBhashya = !showBhashya },
-                                                        label = {
-                                                            Text(
-                                                                t(
-                                                                    lang,
-                                                                    book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
-                                                                    "Shankara Bhashya"
-                                                                )
-                                                            )
-                                                        }
-                                                    )
-                                                    teekaOptions.forEach { opt ->
-                                                        val enabled = opt.id in enabledTeekas
-                                                        AppFilterChip(
-                                                            selected = enabled,
-                                                            onClick = {
-                                                                enabledTeekas = if (enabled) {
-                                                                    enabledTeekas - opt.id
-                                                                } else {
-                                                                    enabledTeekas + opt.id
-                                                                }
-                                                            },
-                                                            label = { Text(opt.nameSa) }
-                                                        )
-                                                    }
-                                                    if (splitColumns) {
-                                                        AppFilterChip(
-                                                            selected = sideBySide,
-                                                            onClick = { sideBySide = !sideBySide },
-                                                            label = { Text(t(lang, "पार्श्वे", "Side by side")) }
-                                                        )
-                                                    }
-                                                }
-
                                                 SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -1904,21 +1857,6 @@ fun ReaderScreen(
             onOrientationLockChanged = onOrientationLockChanged,
             brightness = brightness,
             onBrightnessChanged = onBrightnessChanged,
-            layers = ReaderLayersState(
-                showMoola = showMoola,
-                showBhashya = showBhashya,
-                enabledTeekas = enabledTeekas,
-                teekaOptions = teekaOptions,
-                sideBySide = sideBySide,
-                useTwoPane = splitColumns,
-                proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
-            ),
-            onLayersChanged = { updated ->
-                showMoola = updated.showMoola
-                showBhashya = updated.showBhashya
-                enabledTeekas = updated.enabledTeekas
-                sideBySide = updated.sideBySide
-            },
             onDismiss = { showSettingsSheet = false }
         )
     }
@@ -2406,16 +2344,6 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
     }
 }
 
-/** Layer selection shared between the reader and its settings sheet. */
-data class ReaderLayersState(
-    val showMoola: Boolean,
-    val showBhashya: Boolean,
-    val enabledTeekas: Set<String>,
-    val teekaOptions: List<TeekaOption>,
-    val sideBySide: Boolean,
-    val useTwoPane: Boolean,
-    val proseLabelSa: String = "श्रीशाङ्करभाष्यम्"
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2457,8 +2385,6 @@ fun ReadingSettingsSheet(
     brightness: Float,
     onBrightnessChanged: (Float) -> Unit,
     onDismiss: () -> Unit,
-    layers: ReaderLayersState? = null,
-    onLayersChanged: ((ReaderLayersState) -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2500,50 +2426,6 @@ fun ReadingSettingsSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-            if (layers != null && onLayersChanged != null) {
-                val layerState = layers
-                val layerChanged = onLayersChanged
-                SettingsSectionTitle(t(lang, "दृश्यम्", "Layers"))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppFilterChip(
-                        selected = layerState.showMoola,
-                        onClick = { layerChanged(layerState.copy(showMoola = !layerState.showMoola)) },
-                        label = { Text(t(lang, "मूलम्", "Moola")) }
-                    )
-                    AppFilterChip(
-                        selected = layerState.showBhashya,
-                        onClick = { layerChanged(layerState.copy(showBhashya = !layerState.showBhashya)) },
-                        label = { Text(t(lang, layerState.proseLabelSa, "Shankara Bhashya")) }
-                    )
-                    layerState.teekaOptions.forEach { opt ->
-                        val isSelected = opt.id in layerState.enabledTeekas
-                        AppFilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                val updated = if (isSelected) {
-                                    layerState.enabledTeekas - opt.id
-                                } else {
-                                    layerState.enabledTeekas + opt.id
-                                }
-                                layerChanged(layerState.copy(enabledTeekas = updated))
-                            },
-                            label = { Text(opt.nameSa) }
-                        )
-                    }
-                    if (layerState.useTwoPane && layerState.teekaOptions.isNotEmpty()) {
-                        AppFilterChip(
-                            selected = layerState.sideBySide,
-                            onClick = { layerChanged(layerState.copy(sideBySide = !layerState.sideBySide)) },
-                            label = { Text(t(lang, "पार्श्वे", "Side by side")) }
-                        )
-                    }
-                }
-            }
 
             SettingsSectionTitle(t(lang, "पठनम्", "Reading"))
             SettingsSwitchRow(
