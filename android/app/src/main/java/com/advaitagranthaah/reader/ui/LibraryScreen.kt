@@ -43,6 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -315,74 +319,121 @@ fun LibraryScreen(
                                 contentDescription = t(lang, "अधिकम्", "More")
                             )
                         }
-                        DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                            // The interface language, first in the menu and named
-                            // for the language it switches to.
-                            val otherLanguage = if (uiLanguage == UiLanguage.SA) {
-                                UiLanguage.EN
-                            } else {
-                                UiLanguage.SA
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (otherLanguage == UiLanguage.EN) {
-                                            t(lang, "आङ्ग्लम्", "English")
-                                        } else {
-                                            t(lang, "संस्कृतम्", "Sanskrit")
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Translate, contentDescription = null)
-                                },
-                                onClick = {
-                                    showOverflow = false
-                                    onUiLanguageChanged(otherLanguage)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "स्वागत-परिचयः", "Welcome")) },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_namaste),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                },
-                                onClick = { showOverflow = false; showOnboarding = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "अद्यतनानि", "Updates")) },
-                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                                onClick = { showOverflow = false; showAbout = true }
-                            )
-                            if (crashReportEnabled) {
-                                DropdownMenuItem(
-                                    text = { Text(t(lang, "दोषविवरणं रक्षतु", "Save crash report")) },
-                                    onClick = {
-                                        showOverflow = false
-                                        exportCrashReport.launch("AdvaitaGranthaaH-crash.txt")
+                                if (showOverflow) {
+                                    // Quick appearance controls, judged on the library
+                                    // itself: language, interface text size, theme.
+                                    // Reader-only settings stay in the sheet.
+                                    val otherLanguage = if (uiLanguage == UiLanguage.SA) {
+                                        UiLanguage.EN
+                                    } else {
+                                        UiLanguage.SA
                                     }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "जालस्थानम्", "Website")) },
-                                leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
-                                onClick = { showOverflow = false; openUrl(WEBSITE_URL) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("GitHub") },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_github),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                },
-                                onClick = { showOverflow = false; openUrl(GITHUB_URL) }
-                            )
-                        }
+                                    val density = LocalDensity.current
+                                    Popup(
+                                        alignment = Alignment.TopEnd,
+                                        offset = with(density) {
+                                            IntOffset((-8).dp.roundToPx(), 56.dp.roundToPx())
+                                        },
+                                        onDismissRequest = { showOverflow = false },
+                                        properties = PopupProperties(focusable = true)
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.width(316.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            tonalElevation = 8.dp,
+                                            shadowElevation = 8.dp
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .clickable {
+                                                            showOverflow = false
+                                                            onUiLanguageChanged(otherLanguage)
+                                                        }
+                                                        .padding(vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.Translate, contentDescription = null)
+                                                    Spacer(Modifier.width(16.dp))
+                                                    Text(
+                                                        if (otherLanguage == UiLanguage.EN) {
+                                                            t(lang, "आङ्ग्लम्", "English")
+                                                        } else {
+                                                            t(lang, "संस्कृतम्", "Sanskrit")
+                                                        }
+                                                    )
+                                                }
+                                                HorizontalDivider()
+                                                Text(
+                                                    t(
+                                                        lang,
+                                                        "अक्षर-विन्यासः : ${(uiScale * 100).toInt()}%",
+                                                        "Interface text: ${(uiScale * 100).toInt()}%"
+                                                    ),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    listOf(1f, 1.1f, 1.2f).forEach { step ->
+                                                        AppFilterChip(
+                                                            selected = kotlin.math.abs(uiScale - step) < 0.01f,
+                                                            onClick = { onUiScaleChanged(step) },
+                                                            label = { Text("${(step * 100).toInt()}%") }
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    t(lang, "वर्णः", "Theme"),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    ReadingTheme.entries.forEach { theme ->
+                                                        AppFilterChip(
+                                                            selected = readingTheme == theme,
+                                                            onClick = { onThemeChanged(theme) },
+                                                            label = { Text(themeLabel(lang, theme)) }
+                                                        )
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            showOverflow = false
+                                                            showDisplay = true
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Settings,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(t(lang, "विन्यासः", "All settings"))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                     }
                 }
             )
@@ -522,6 +573,15 @@ fun LibraryScreen(
             onOrientationLockChanged = onOrientationLockChanged,
             brightness = brightness,
             onBrightnessChanged = onBrightnessChanged,
+            onShowWelcome = { showOnboarding = true },
+            onShowUpdates = { showAbout = true },
+            onSaveCrashReport = if (crashReportEnabled) {
+                { exportCrashReport.launch("AdvaitaGranthaaH-crash.txt") }
+            } else {
+                null
+            },
+            onOpenWebsite = { openUrl(WEBSITE_URL) },
+            onOpenGitHub = { openUrl(GITHUB_URL) },
             onDismiss = { showDisplay = false }
         )
     }
