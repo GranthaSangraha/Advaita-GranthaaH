@@ -31,9 +31,11 @@ internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
  * underscore. One drawn stroke, at the line's own baseline, keeps it a hyphen.
  *
  * Only words longer than the narrowest line get the marks, so ordinary words are
- * never cut. Search and highlight are worked out on the plain text and their
- * offsets carried across, so a query that sits inside a long compound still
- * lights up.
+ * never cut, and a break keeps at least two clusters on each side of the drawn
+ * hyphen: a lone akshara before or after it (`वेदः प्र- / त्यक्ष…`,
+ * `दर्शना- / त्`) is what readers objected to (2026-12-14). Search and
+ * highlight are worked out on the plain text and their offsets carried across,
+ * so a query that sits inside a long compound still lights up.
  */
 private const val BREAKABLE_FROM = 24
 private const val BREAK_MARKS = "\u200B"
@@ -68,8 +70,9 @@ private fun decorateLongWords(text: String): Decorated {
         offsets[i] = out.length
         out.append(text[i])
         val marks = end - i >= BREAKABLE_FROM
+        val breaks = if (marks) breakPositions(text, i, end) else emptySet()
         for (k in i + 1 until end) {
-            if (marks && canBreakBefore(text, k)) out.append(BREAK_MARKS)
+            if (k in breaks) out.append(BREAK_MARKS)
             offsets[k] = out.length
             out.append(text[k])
         }
@@ -77,6 +80,23 @@ private fun decorateLongWords(text: String): Decorated {
     }
     offsets[text.length] = out.length
     return Decorated(out.toString(), offsets)
+}
+
+/**
+ * The places in one word where a line may end, with at least two clusters left
+ * on each side of the drawn hyphen. A break that leaves a single akshara on one
+ * side (`प्र-`, `-त्`) reads as a stray mark rather than a split compound, so
+ * those positions are simply not offered and the breaker picks an earlier or
+ * later one.
+ */
+private fun breakPositions(text: String, start: Int, end: Int): Set<Int> {
+    val starts = ArrayList<Int>()
+    starts.add(start)
+    for (k in start + 1 until end) {
+        if (canBreakBefore(text, k)) starts.add(k)
+    }
+    if (starts.size < 4) return emptySet()
+    return (2..starts.size - 2).mapTo(HashSet()) { starts[it] }
 }
 
 /** A consonant that does not hang off the one before it starts a new cluster. */

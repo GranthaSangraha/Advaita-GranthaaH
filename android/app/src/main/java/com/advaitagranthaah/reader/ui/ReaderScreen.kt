@@ -2023,7 +2023,7 @@ private fun NavigatorContent(
                     if (sectionName.isNotBlank()) {
                         Text(
                             text = sectionName,
-                            fontFamily = GranthaSerifFamily,
+                            fontFamily = LocalScriptureFamily.current,
                             fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2071,7 +2071,7 @@ private fun NavigatorContent(
                         val selected = entry.id == activeEntry?.id
                         Text(
                             text = entry.adhikarana,
-                            fontFamily = GranthaSerifFamily,
+                            fontFamily = LocalScriptureFamily.current,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
@@ -2134,7 +2134,7 @@ private fun PaneNumberRow(
 private fun PaneLetter(letter: String) {
     Text(
         text = letter,
-        fontFamily = GranthaSerifFamily,
+        fontFamily = LocalScriptureFamily.current,
         fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -2170,7 +2170,7 @@ private fun PaneNumberBox(
     ) {
         Text(
             text = label,
-            fontFamily = GranthaSerifFamily,
+            fontFamily = LocalScriptureFamily.current,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
@@ -2188,7 +2188,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         if (entry.adhikarana.isNotBlank()) {
             Text(
                 text = entry.adhikarana,
-                fontFamily = GranthaSerifFamily,
+                fontFamily = LocalScriptureFamily.current,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = accentColor,
@@ -2198,7 +2198,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         }
         Text(
             text = entry.heading,
-            fontFamily = GranthaSerifFamily,
+            fontFamily = LocalScriptureFamily.current,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -2208,7 +2208,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
         if (snippet.isNotBlank()) {
             Text(
                 text = snippet.replace('\n', ' '),
-                fontFamily = GranthaSerifFamily,
+                fontFamily = LocalScriptureFamily.current,
                 fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

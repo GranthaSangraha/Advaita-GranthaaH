@@ -40,11 +40,13 @@ import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.ui.granthaTypography
 import com.advaitagranthaah.reader.ui.LibraryScreen
 import com.advaitagranthaah.reader.ui.LibraryTab
+import com.advaitagranthaah.reader.ui.LocalScriptureFamily
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
 import com.advaitagranthaah.reader.ui.resolveReadingTheme
+import com.advaitagranthaah.reader.ui.scriptureFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -142,10 +144,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
+            CompositionLocalProvider(
+                LocalUiLanguage provides uiLanguage,
+                // The chrome follows the typeface the reader chose, so the
+                // library, the headings and the page never show two scripts.
+                LocalScriptureFamily provides scriptureFamily(granthaFont)
+            ) {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = granthaTypography(scale = uiScale)
+                    typography = granthaTypography(
+                        family = scriptureFamily(granthaFont),
+                        scale = uiScale
+                    )
                 ) {
                 // The library keeps its tab, its query and the answer to it, so a
                 // grantha opened from a result returns to that same answer.
