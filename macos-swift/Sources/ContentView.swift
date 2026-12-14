@@ -1632,13 +1632,6 @@ struct AaPopover: View {
                     faceBtn(t("ग्रन्थाक्षरम्", "Grantha serif"), on: model.prefs.granthaFont)
                     faceBtn(t("यन्त्राक्षरम्", "Device face"), on: !model.prefs.granthaFont)
                 }
-                // A line in the chosen face, so the difference is seen as it is
-                // chosen rather than after closing the panel.
-                Text("ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥")
-                    .font(devaFont(14))
-                    .foregroundColor(pal.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             }
 
             if model.prefs.themeMode == "sepia" {

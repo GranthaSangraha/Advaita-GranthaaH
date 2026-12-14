@@ -2688,16 +2688,6 @@ public partial class MainWindow : Window
             faceGrid.Children.Add(btn);
         }
         faceStack.Children.Add(faceGrid);
-        // A line in the chosen face, so the difference is seen as it is chosen.
-        faceStack.Children.Add(new TextBlock
-        {
-            Text = "ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = _state.Prefs.FontSize * 0.8,
-            Foreground = pal.Text,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 8, 0, 0)
-        });
         stack.Children.Add(faceStack);
 
         // Sepia Warmth
