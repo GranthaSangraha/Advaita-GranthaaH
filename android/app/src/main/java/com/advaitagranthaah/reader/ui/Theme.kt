@@ -42,7 +42,17 @@ val DeviceSerifFamily: FontFamily = FontFamily.Default
 fun scriptureFamily(granthaSerif: Boolean): FontFamily =
     if (granthaSerif) GranthaSerifFamily else DeviceSerifFamily
 
+/** The chrome's own face: the device's Devanagari, for body text and labels. */
 val UiFontFamily: FontFamily = FontFamily.Default
+/**
+ * Titles, headings and the scripture are set in the bundled serif.
+ *
+ * The device's Devanagari is fine for labels, but at display sizes its bold
+ * draws the stacked conjunct द्भ in श्रीमद्भगवद्गीता with a noticeably thinner
+ * stem than the letters around it. The bundled bold has a real द्भ conjunct
+ * (U+0926 U+094D U+092D shapes to one glyph), so headings keep one weight.
+ */
+val HeadingFontFamily: FontFamily = GranthaSerifFamily
 val ScriptureFontFamily: FontFamily = GranthaSerifFamily
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
@@ -58,26 +68,31 @@ private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
 
 private val BaseTypography = Typography()
 
-/** Material type scale with Devanagari line metrics and the device face. */
+/** Material type scale with Devanagari line metrics, headings in the serif. */
 /**
  * The whole interface, in whichever face the reader chose: the device's own
  * (the default, so the app reads like the phone) or the bundled serif. A
  * label, a chip and a heading are set in the same face as the page, so the
  * script looks the same everywhere instead of only in the body text.
+ *
+ * Headings are the exception: the display, headline and title slots are always
+ * set in the bundled serif ([HeadingFontFamily]), whatever the reading face, so
+ * a grantha's name keeps the full weight of its conjuncts on every device.
  */
 fun granthaTypography(
     uiFamily: FontFamily = UiFontFamily,
+    headingFamily: FontFamily = HeadingFontFamily,
     scale: Float = 1f
 ): Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
+    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = headingFamily).uiScaled(scale),
     bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
     bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
     bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
@@ -96,8 +111,8 @@ fun scriptureMoolaStyle(
     fontWeight = FontWeight.SemiBold,
     fontSize = (size + 1f).sp,
     lineHeight = (size * lineSpacing).sp,
-    // The soft hyphens the reader puts inside a long compound are drawn as
-    // hyphens only while hyphenation is on.
+    // The zero-width spaces the reader puts inside a long compound are break
+    // opportunities; the page draws the hyphen at the break.
     hyphens = Hyphens.Auto
 ).withDevanagariMetrics()
 

@@ -22,9 +22,13 @@ internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
  * moves it down whole, stranding the short word before it — `विद्या` ends the
  * line, `न` sits alone on the next one, and the rest of the line is empty.
  * Between two clusters goes a zero-width space, which the breaker will always
- * use, and a soft hyphen, which prints a hyphen at such a break exactly as
- * English does. Both are invisible, and neither reaches the corpus: this is the
- * drawn string, not the data.
+ * use. It is invisible and never reaches the corpus: this is the drawn string,
+ * not the data.
+ *
+ * The hyphen a break earns is drawn by the page ([ScriptureText] in VerseBlock),
+ * not by the platform: Android does not print a soft hyphen at every break, and
+ * where it did it printed one too low on some device fonts, which read as an
+ * underscore. One drawn stroke, at the line's own baseline, keeps it a hyphen.
  *
  * Only words longer than the narrowest line get the marks, so ordinary words are
  * never cut. Search and highlight are worked out on the plain text and their
@@ -32,7 +36,7 @@ internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
  * lights up.
  */
 private const val BREAKABLE_FROM = 24
-private const val BREAK_MARKS = "\u200B\u00AD"
+private const val BREAK_MARKS = "\u200B"
 
 /**
  * The quotation a bhāṣya or ṭīkā makes of the mantra, in bold as the printed
