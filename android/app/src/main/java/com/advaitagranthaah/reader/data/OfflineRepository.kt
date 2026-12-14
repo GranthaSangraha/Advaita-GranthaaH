@@ -249,9 +249,10 @@ class OfflineRepository(private val context: Context) {
     fun saveUiLanguage(code: String) =
         prefs.edit().putString("ui_language", if (code == "en") "en" else "sa").apply()
 
-    // Reader immersion / navigation preferences. Every key has a safe default so
-    // upgrading users keep the previous (non-immersive) behaviour.
-    fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", false)
+    // Reader immersion / navigation preferences. Safe defaults throughout.
+    // Hiding the top bar defaults ON (user decision, 2026-12-14); anyone who
+    // has stored an explicit choice keeps it.
+    fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", true)
     fun saveHideTopBar(hide: Boolean) = prefs.edit().putBoolean("reader_hide_top_bar", hide).apply()
 
     /** Landscape only: the top bar goes with the bottom one, so a rotated page
