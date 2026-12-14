@@ -2,10 +2,33 @@
 
 All notable changes to Advaita GranthaaH. Newest first.
 
-## Unreleased — 1.0.38-beta
+## v1.0.38 — 2026-12-14
 
-### Reading (Android)
-- **Reset buttons** beside **Text size** (18) and **Line spacing** (1.55): a clockwise arrow sits immediately after the value, dimmed/disabled at the default, and one tap restores it — the same pattern as the sepia-warmth reset. The defaults are now named constants (`DEFAULT_FONT_SIZE`, `DEFAULT_LINE_SPACING`) shared by the reader and the settings store.
+### Reading
+- **Classical visarga, every platform**: the bundled serif is now **Eczar** (Android, macOS, Windows) — the head-line no longer runs through the visarga dots, and bold sets a real द्भ conjunct.
+- **A ṭīkā shows only its own text**: verses a commentary does not cover simply have no commentary block (fixes the Bṛhadāraṇyaka Vārtika showing Ānandagiri's words under its heading).
+- **Contents pane, all platforms**: a letter per level with the numbers in little boxes; it follows the page, its numbers filter the list (Android), and opening a place lands exactly on its verse — including after jumps between chapters.
+- **Where you stopped, in the text's own words**: per-book progress in the library on all three platforms; the Continue card and progress lines name the chapter, section and verse in the grantha's own unit, and resume opens on that verse.
+- **Search that lands on the word**: every occurrence (no cap), grouped hits, the found words marked in the page, and opening a hit scrolls to the exact line in the ṭīkā it was found in — across granthas too. Whole-corpus search is memory-bounded and stops when a newer query starts.
+- **Corpus text normalized at build**: daṇḍa spacing kept unbreakable, gloss dashes and hyphens regularized, verse numbers kept as one unit, prose joined.
+- **Typography polish**: break hyphens drawn on the line's own baseline and only with two characters on each side; two-line top bars size to the chosen face instead of clipping the count line; macOS columns flow independently with a half-line paragraph gap; corpus line breaks wrap as spaces.
+- The typeface choice (bundled serif vs device face) now governs the whole interface's scripture text, not just the page (Android).
+
+### Settings & display
+- **Reset circles everywhere**: text size, line spacing and sepia warmth carry the clockwise reset beside the value on Android, macOS and Windows — dimmed at the default, one tap restores it.
+- **Android tabbed overflow panels**: the reader's ⋮ opens a Font/Color tabbed panel (typeface, sizes, interface text; theme, warmth, brightness) live over the page; the library ⋮ carries language, interface text and theme. Layers live only in the chips under the reader's top bar.
+- The settings sheet gains a **More** section (Welcome, Updates, Save crash report, Website, GitHub); its fixed sample preview card is gone — changes show live in the reader.
+- **Hide-top-bar defaults on** (Android; still a settings switch).
+- Interface text size option (100/110/120%) on Android and Windows; the language switch is reachable in the sheet as well as in the dots.
+- Unstarted granthas no longer show a “Not opened yet” line.
+
+### macOS & Windows
+- Eczar bundled in four weights; the display panel loses its dead sample line.
+- Windows: in-app updater, per-occurrence search with highlights, interface scaling.
+- macOS: paragraph gap follows the line spacing; side-by-side columns flow independently.
+
+### Infrastructure
+- Alpha/beta APK workflows with ephemeral signing, a debug-size guard, and docs-only pushes ignored on beta.
 
 ## v1.0.37 — 2026-12-09
 

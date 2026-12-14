@@ -8,14 +8,14 @@
 
 ---
 
-## What's new in v1.0.37
+## What's new in v1.0.38
 
-- **Continuous reading** — one uninterruptible stream across chapters on macOS, Windows and Android; the sidebar/TOC and highlight follow the scroll.
-- **Android Phase 1 reading UI** — immersive bars, tap zones, opt-in volume-key paging, brightness and orientation control, a reader bookmark sheet.
-- **Copy & save** — short press copies the visible text; long press gives whole mantra, mantra + commentary, the whole pada/brahmana or the whole adhyaya/khanda; oversized text offers a smaller scope or **Save as .txt**.
-- **Continue at the exact verse** — reopening resumes the mantra you left.
-- **Windows parity** — language switch, continuous scroll and sidebar follow, matching macOS.
-- **macOS in-app updater** — stable-channel updates verified by SHA-256.
+- **Classical visarga everywhere** — the bundled serif is now **Eczar** on Android, macOS and Windows: no head-line through the visarga dots, and a real द्भ conjunct in bold.
+- **A ṭīkā shows only its own text** — verses a commentary doesn't cover have no commentary block (the Bṛhadāraṇyaka Vārtika no longer borrows Ānandagiri's words).
+- **Android tabbed panels** — the reader's ⋮ opens Font/Color tabs with typeface, sizes, theme and brightness, live over the page; the library ⋮ carries language, interface text and theme. Layers live only in the chips under the top bar.
+- **Reset circles** beside text size, line spacing and sepia warmth on all three platforms — one tap restores the default.
+- **Where you stopped** — per-book progress in the library naming the exact place in the grantha's own words; search lands on the very word, in the ṭīkā it was found in.
+- **Windows** — in-app updater, per-occurrence search highlights, interface scaling.
 
 ---
 
