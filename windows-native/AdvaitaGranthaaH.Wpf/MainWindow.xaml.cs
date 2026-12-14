@@ -889,15 +889,15 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The page's face: the bundled Noto Serif Devanagari, or the
-    /// device's own Devanagari. Only the scripture changes.</summary>
+    /// <summary>The page's face: the bundled Eczar serif, or the device's
+    /// own Devanagari. Only the scripture changes.</summary>
     private void ApplyGranthaFont(bool grantha)
     {
         if (_state.Prefs.GranthaFont == grantha) return;
         _state.Prefs.GranthaFont = grantha;
         ScheduleSavePrefs();
         UiHelpers.DevaFamily = grantha
-            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Eczar")
             : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
         // The window's own font comes from the resource, so it follows here.
         if (Application.Current is { } app)

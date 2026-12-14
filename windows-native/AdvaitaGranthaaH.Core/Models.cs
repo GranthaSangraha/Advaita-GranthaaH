@@ -90,8 +90,8 @@ public sealed class UserPrefs
     public double LineSpacing { get; set; } = 6.0;
     public bool TourCompleted { get; set; }
     public string UiLanguage { get; set; } = "sa"; // "sa" | "en"
-    /// <summary>The page is set in the bundled Noto Serif Devanagari unless
-    /// this is off, in which case it is set in the device's own face.</summary>
+    /// <summary>The page is set in the bundled Eczar serif unless this is
+    /// off, in which case it is set in the device's own face.</summary>
     public bool GranthaFont { get; set; } = true;
 
     // In-app updater settings (the macOS UpdateCore set). Off by default to

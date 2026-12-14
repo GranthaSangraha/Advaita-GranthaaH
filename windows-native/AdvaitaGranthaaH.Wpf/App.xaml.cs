@@ -50,7 +50,7 @@ public partial class App : Application
         var state = new AppState(_sharedDb);
         // The page's face, from the reader's own choice, before anything is drawn.
         UiHelpers.DevaFamily = state.Prefs.GranthaFont
-            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Eczar")
             : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
         Resources["DevaFont"] = UiHelpers.DevaFamily;
         var win = new MainWindow(state, this);

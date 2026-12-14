@@ -16,10 +16,10 @@ internal static class UiHelpers
 {
     private static readonly FontFamily FallbackDevaFont = new("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
 
-    /// <summary>The bundled Noto Serif Devanagari, four weights, from the
-    /// assembly's own resources — no install needed on the machine.</summary>
+    /// <summary>The bundled Eczar serif, four weights, from the assembly's
+    /// own resources — no install needed on the machine.</summary>
     private static readonly FontFamily BundledSerifFont =
-        new(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari");
+        new(new Uri("pack://application:,,,/"), "./Fonts/#Eczar");
 
     /// <summary>The page's face: the bundled serif unless the reader chose the
     /// device's own Devanagari. The chrome is set in whichever is chosen, as it
