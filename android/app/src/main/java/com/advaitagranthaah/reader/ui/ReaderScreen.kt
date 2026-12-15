@@ -2843,61 +2843,79 @@ fun ReadingSettingsSheet(
             }
             if (onShowWelcome != null || onShowUpdates != null || onOpenWebsite != null || onOpenGitHub != null) {
                 SettingsSectionTitle(t(lang, "अधिकम्", "More"))
-                if (onShowWelcome != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "स्वागत-परिचयः", "Welcome"),
+                if (onSaveCrashReport != null) {
+                    SettingsCrashRow(
+                        label = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
                         icon = {
                             Icon(
-                                painterResource(R.drawable.ic_namaste),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
+                                Icons.Default.Save,
+                                contentDescription = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                    ) {
-                        onDismiss()
-                        onShowWelcome()
-                    }
-                }
-                if (onShowUpdates != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "अद्यतनानि", "Updates"),
-                        icon = { Icon(Icons.Default.Info, contentDescription = null) }
-                    ) {
-                        onDismiss()
-                        onShowUpdates()
-                    }
-                }
-                if (onSaveCrashReport != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
-                        icon = { Icon(Icons.Default.Save, contentDescription = null) }
                     ) {
                         onDismiss()
                         onSaveCrashReport()
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-                if (onOpenWebsite != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "जालस्थानम्", "Website"),
-                        icon = { Icon(Icons.Default.Public, contentDescription = null) }
-                    ) {
-                        onDismiss()
-                        onOpenWebsite()
-                    }
-                }
-                if (onOpenGitHub != null) {
-                    SettingsMoreRow(
-                        label = "GitHub",
-                        icon = {
-                            Icon(
-                                painterResource(R.drawable.ic_github),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (onShowWelcome != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    painterResource(R.drawable.ic_namaste),
+                                    contentDescription = t(lang, "स्वागत-परिचयः", "Welcome"),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onShowWelcome()
                         }
-                    ) {
-                        onDismiss()
-                        onOpenGitHub()
+                    }
+                    if (onShowUpdates != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = t(lang, "अद्यतनानि", "Updates")
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onShowUpdates()
+                        }
+                    }
+                    if (onOpenWebsite != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    Icons.Default.Public,
+                                    contentDescription = t(lang, "जालस्थानम्", "Website")
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenWebsite()
+                        }
+                    }
+                    if (onOpenGitHub != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    painterResource(R.drawable.ic_github),
+                                    contentDescription = "GitHub",
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenGitHub()
+                        }
                     }
                 }
             }
@@ -3017,7 +3035,53 @@ private fun SettingsSectionTitle(text: String) {
 }
 
 @Composable
-private fun SettingsMoreRow(
+private fun SettingsCrashRow(
+    label: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    icon()
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(label)
+            Spacer(Modifier.weight(1f))
+            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettingsMoreIconButton(
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.size(54.dp).clickable(onClick = onClick),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            icon()
+        }
+    }
+}
     label: String,
     icon: @Composable () -> Unit,
     onClick: () -> Unit
