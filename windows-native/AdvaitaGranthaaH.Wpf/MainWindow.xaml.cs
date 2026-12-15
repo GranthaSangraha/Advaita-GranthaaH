@@ -21,8 +21,8 @@ public partial class MainWindow : Window
     private static (string Title, string Desc)[] TourSteps() =>
     [
         (L.T("चत्वारः ग्रन्थवर्गाः", "Four collections"),
-         L.T("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
-             "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.")),
+         L.T("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, इतरे ग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
+             "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Other Granthas.")),
         (L.T("समग्रग्रन्थान्वेषणम्", "Search every text"),
          L.T("उपरि 'अन्वेषणम्' द्वारा ४० ग्रन्थेषु भाष्य-टीकासहितं द्रुतम् अन्वेषणं कर्तुं शक्यते ।",
              "Use Search at the top to search all 40 texts, including bhashya and teeka, instantly.")),
@@ -45,7 +45,7 @@ public partial class MainWindow : Window
         "prasthana" => L.T("प्रस्थानत्रयी", "Prasthanatrayi"),
         "prakarana" => L.T("प्रकरणग्रन्थाः", "Prakarana Granthas"),
         "stotra" => L.T("स्तोत्राणि", "Stotras"),
-        "shishya" => L.T("शिष्यग्रन्थाः", "Disciple Works"),
+        "shishya" => L.T("इतरे ग्रन्थाः", "Other Granthas"),
         _ => id
     };
 

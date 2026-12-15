@@ -29,8 +29,8 @@ private func tourSteps() -> [(title: String, desc: String)] {
     [
         (
             t("चत्वारः ग्रन्थवर्गाः", "Four collections"),
-            t("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
-              "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.")
+            t("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, इतरे ग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
+              "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Other Granthas.")
         ),
         (
             t("समग्रग्रन्थान्वेषणम्", "Search every text"),

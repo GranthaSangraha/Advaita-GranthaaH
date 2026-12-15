@@ -60,9 +60,9 @@ private val tourSteps = listOf(
     TourStepSpec(
         targetId = TourTargetId.MENU,
         titleSa = "ग्रन्थ-विभागाः",
-        descSa = "अत्र स्पृष्ट्वा प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चतुरः विभागान् पश्यतु।",
+        descSa = "अत्र स्पृष्ट्वा प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, इतरे ग्रन्थाः च इति चतुरः विभागान् पश्यतु।",
         titleEn = "Collections",
-        descEn = "Tap here to browse Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.",
+        descEn = "Tap here to browse Prasthanatrayi, Prakarana Granthas, Stotras and Other Granthas.",
         cornerRadiusDp = 22f,
         paddingDp = 4f
     ),
