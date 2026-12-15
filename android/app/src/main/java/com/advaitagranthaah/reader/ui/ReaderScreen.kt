@@ -3082,25 +3082,6 @@ private fun SettingsMoreIconButton(
         }
     }
 }
-    label: String,
-    icon: @Composable () -> Unit,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
-            icon()
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(label)
-        Spacer(Modifier.weight(1f))
-        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
 
 @Composable
 private fun SettingsSwitchRow(
