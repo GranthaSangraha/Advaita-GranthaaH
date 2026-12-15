@@ -224,7 +224,7 @@ fun ReaderScreen(
     orientationLock: OrientationLock = OrientationLock.AUTO,
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
     readerSensorOverride: Boolean = false,
-    onReaderSensorOverride: () -> Unit = {},
+    onReaderSensorOverride: (Boolean) -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
     onSearchAll: (suspend (String) -> List<GlobalSearchHit>)? = null,
@@ -918,12 +918,13 @@ fun ReaderScreen(
     }
 
 
-    // Portrait-locked reader on a sideways device: one tap lets the reader
-    // follow the sensor until the grantha is left (see MainActivity).
+    // Sideways device in the reader (Auto or Portrait setting; a system
+    // rotation lock can still hold portrait in Auto): the circle toggles
+    // a forced-landscape override until the grantha is left (MainActivity).
     @Composable
     fun RotateFlyoverButton(modifier: Modifier = Modifier) {
-        val showRotate = orientationLock == OrientationLock.PORTRAIT &&
-            !readerSensorOverride && deviceSideways
+        val showRotate = orientationLock != OrientationLock.LANDSCAPE &&
+            (deviceSideways != readerSensorOverride)
         AnimatedVisibility(
             visible = showRotate,
             enter = fadeIn(),
@@ -934,7 +935,7 @@ fun ReaderScreen(
                 Surface(
                     modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
                         .size(56.dp)
-                        .clickable { onReaderSensorOverride() },
+                        .clickable { onReaderSensorOverride(!readerSensorOverride) },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                     tonalElevation = 6.dp,
