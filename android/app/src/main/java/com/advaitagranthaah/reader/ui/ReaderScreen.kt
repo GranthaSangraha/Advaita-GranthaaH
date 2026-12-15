@@ -2,6 +2,9 @@ package com.advaitagranthaah.reader.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import android.view.OrientationEventListener
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -25,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Save
@@ -218,6 +223,8 @@ fun ReaderScreen(
     onAutoHideSecondsChanged: (Int) -> Unit = {},
     orientationLock: OrientationLock = OrientationLock.AUTO,
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
+    readerSensorOverride: Boolean = false,
+    onReaderSensorOverride: () -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
     onSearchAll: (suspend (String) -> List<GlobalSearchHit>)? = null,
@@ -324,6 +331,18 @@ fun ReaderScreen(
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
     var showJumpMenu by remember { mutableStateOf(false) }
+    // While the Portrait lock holds the reader upright, the orientation
+    // sensor is the only signal that the device itself has turned sideways.
+    var deviceSideways by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val listener = object : OrientationEventListener(LocalContext.current) {
+            override fun onOrientationChanged(orientation: Int) {
+                deviceSideways = orientation in 45..134 || orientation in 225..314
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
     val saveTextLauncher = rememberLauncherForActivityResult(
@@ -898,6 +917,40 @@ fun ReaderScreen(
         }
     }
 
+
+    // Portrait-locked reader on a sideways device: one tap lets the reader
+    // follow the sensor until the grantha is left (see MainActivity).
+    @Composable
+    fun RotateFlyoverButton(modifier: Modifier = Modifier) {
+        val showRotate = orientationLock == OrientationLock.PORTRAIT &&
+            !readerSensorOverride && deviceSideways
+        AnimatedVisibility(
+            visible = showRotate,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = modifier
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                Surface(
+                    modifier = Modifier.padding(end = 16.dp, bottom = 76.dp)
+                        .size(56.dp)
+                        .clickable { onReaderSensorOverride() },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.ScreenRotation,
+                            contentDescription = t(lang, "तिर्यक् कुरु", "Rotate"),
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     @Composable
     fun ReaderScaffoldContent(modifier: Modifier = Modifier) {
@@ -1876,7 +1929,13 @@ fun ReaderScreen(
                 }
                 VerticalDivider()
             }
-            ReaderScaffoldContent(modifier = Modifier.weight(1f).fillMaxHeight())
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
+            }
+                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
+            }
         }
     } else {
         ModalNavigationDrawer(

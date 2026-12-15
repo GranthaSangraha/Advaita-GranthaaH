@@ -117,6 +117,13 @@ class MainActivity : ComponentActivity() {
             var landscapeHideTopBar by remember { mutableStateOf(repo.getLandscapeHideTopBar()) }
             var autoHideSeconds by remember { mutableIntStateOf(repo.getAutoHideSeconds()) }
             var orientationLock by remember { mutableStateOf(repo.getOrientationLock()) }
+            // Reader-only sensor override (rotate flyover): taps in the
+            // portrait-locked reader let it follow the sensor until the
+            // grantha is left. Never persisted.
+            var readerSensorOverride by remember { mutableStateOf(false) }
+            LaunchedEffect(currentBook) {
+                if (currentBook == null) readerSensorOverride = false
+            }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.
             val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
@@ -236,7 +243,12 @@ class MainActivity : ComponentActivity() {
                             }
                             requestedOrientation = when (orientationLock) {
                                 OrientationLock.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                OrientationLock.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                OrientationLock.PORTRAIT ->
+                                    if (readerSensorOverride) {
+                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    }
                                 OrientationLock.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             }
                             val controller = WindowCompat.getInsetsController(window, view)
@@ -475,6 +487,8 @@ class MainActivity : ComponentActivity() {
                                 orientationLock = mode
                                 repo.saveOrientationLock(mode)
                             },
+                            readerSensorOverride = readerSensorOverride,
+                            onReaderSensorOverride = { readerSensorOverride = true },
                             brightness = brightness,
                             onBrightnessChanged = { value ->
                                 brightness = value
