@@ -4,7 +4,11 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import android.view.OrientationEventListener
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -331,17 +335,26 @@ fun ReaderScreen(
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
     var showJumpMenu by remember { mutableStateOf(false) }
-    // While the Portrait lock holds the reader upright, the orientation
-    // sensor is the only signal that the device itself has turned sideways.
+    // While the system/app locks hold the reader upright, the accelerometer
+    // is the only signal that the device itself has turned sideways:
+    // OrientationEventListener silently never fires on some devices, so
+    // read the raw gravity vector instead (|x| > |y| = long axis horizontal).
     var deviceSideways by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                deviceSideways = orientation in 45..134 || orientation in 225..314
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val x = event.values[0]
+                val y = event.values[1]
+                deviceSideways = kotlin.math.abs(x) > kotlin.math.abs(y)
             }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (listener.canDetectOrientation()) listener.enable()
-        onDispose { listener.disable() }
+        if (accelerometer != null) {
+            sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose { sensorManager.unregisterListener(listener) }
     }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
