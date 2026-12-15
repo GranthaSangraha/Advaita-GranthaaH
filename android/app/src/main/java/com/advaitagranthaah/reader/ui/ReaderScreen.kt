@@ -340,14 +340,21 @@ fun ReaderScreen(
     // OrientationEventListener silently never fires on some devices, so
     // read the raw gravity vector instead (|x| > |y| = long axis horizontal).
     var deviceSideways by remember { mutableStateOf(false) }
+    // TEMP DEBUG (remove after flyover diagnosis): live sensor readout.
+    var sensorDebug by remember { mutableStateOf("x=- y=- n=0") }
     DisposableEffect(Unit) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        var events = 0
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val x = event.values[0]
                 val y = event.values[1]
                 deviceSideways = kotlin.math.abs(x) > kotlin.math.abs(y)
+                events++
+                sensorDebug = "x=%.1f y=%.1f sw=%s n=%d acc=%s".format(
+                    x, y, deviceSideways, events, accelerometer != null
+                )
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
@@ -944,7 +951,21 @@ fun ReaderScreen(
             exit = fadeOut(),
             modifier = modifier
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+            // TEMP DEBUG pill (remove after diagnosis): shows the live chain
+        // sensor -> sideways -> showRotate -> button, top-left below chips.
+        Surface(
+            modifier = Modifier.padding(start = 12.dp, top = 112.dp),
+            color = Color.Black.copy(alpha = 0.75f),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text = "$sensorDebug lock=$orientationLock ovr=$readerSensorOverride show=$showRotate",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
                 Surface(
                     modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
                         .size(56.dp)
