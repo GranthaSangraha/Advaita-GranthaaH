@@ -945,44 +945,45 @@ fun ReaderScreen(
     fun RotateFlyoverButton(modifier: Modifier = Modifier) {
         val showRotate = orientationLock != OrientationLock.LANDSCAPE &&
             (deviceSideways != readerSensorOverride)
-        AnimatedVisibility(
-            visible = showRotate,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = modifier
-        ) {
-            // TEMP DEBUG pill (remove after diagnosis): shows the live chain
-        // sensor -> sideways -> showRotate -> button, top-left below chips.
-        Surface(
-            modifier = Modifier.padding(start = 12.dp, top = 112.dp),
-            color = Color.Black.copy(alpha = 0.75f),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(
-                text = "$sensorDebug lock=$orientationLock ovr=$readerSensorOverride show=$showRotate",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-            )
-        }
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-                Surface(
-                    modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
-                        .size(56.dp)
-                        .clickable { onReaderSensorOverride(!readerSensorOverride) },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.ScreenRotation,
-                            contentDescription = t(lang, "तिर्यक् कुरु", "Rotate"),
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
+        Box(modifier = modifier) {
+            AnimatedVisibility(
+                visible = showRotate,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                    Surface(
+                        modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
+                            .size(56.dp)
+                            .clickable { onReaderSensorOverride(!readerSensorOverride) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        tonalElevation = 6.dp,
+                        shadowElevation = 6.dp
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.ScreenRotation,
+                                contentDescription = t(lang, "तिर्यक् कुरु", "Rotate"),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 }
+            }
+            // TEMP DEBUG pill (remove after diagnosis): live chain
+            // sensor -> sideways -> showRotate -> button, top-left below chips.
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 112.dp),
+                color = Color.Black.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "$sensorDebug lock=$orientationLock ovr=$readerSensorOverride show=$showRotate",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
             }
         }
     }
