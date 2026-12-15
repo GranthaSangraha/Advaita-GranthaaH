@@ -1050,36 +1050,21 @@ fun ReaderScreen(
                             }
                         },
                         title = {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { openNavigator() }
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        progressLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = textColor.copy(alpha = 0.75f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Text(
-                                        " · ",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = textColor.copy(alpha = 0.75f)
-                                    )
-                                    Text(
-                                        sectionCounter,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accentColor,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
+                            Column(modifier = Modifier.clickable { openNavigator() }) {
+                                Text(
+                                    book.titleSa,
+                                    style = barTitleStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    subtitle,
+                                    style = barSubtitleStyle,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         },
                         actions = {
                             if (isLandscapeConfig) {
@@ -1408,8 +1393,36 @@ fun ReaderScreen(
                                         tint = accentColor
                                     )
                                 }
-                                Column(
+                                Row(
                                     modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { openNavigator() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        progressLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        " · ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f)
+                                    )
+                                    Text(
+                                        sectionCounter,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                                         .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { openNavigator() }
@@ -2634,19 +2647,6 @@ fun ReadingSettingsSheet(
                         ) { onGranthaFontChanged(false) }
                     }
                 }
-            }
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AppFilterChip(
-                    selected = granthaFont,
-                    onClick = { onGranthaFontChanged(true) },
-                    label = { Text(t(lang, "ग्रन्थाक्षरम्", "Grantha serif")) }
-                )
-                AppFilterChip(
-                    selected = !granthaFont,
-                    onClick = { onGranthaFontChanged(false) },
-                    label = { Text(t(lang, "यन्त्राक्षरम्", "Device face")) }
-                )
             }
             Spacer(Modifier.height(10.dp))
             Column(
