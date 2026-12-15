@@ -1966,10 +1966,7 @@ fun ReaderScreen(
                 VerticalDivider()
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                Box(modifier = Modifier.fillMaxSize()) {
                 ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
-                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
-            }
                 RotateFlyoverButton(modifier = Modifier.fillMaxSize())
             }
         }
@@ -1992,7 +1989,10 @@ fun ReaderScreen(
                 )
             }
         ) {
-            ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+            Box(modifier = Modifier.fillMaxSize()) {
+                ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
+            }
         }
     }
 
