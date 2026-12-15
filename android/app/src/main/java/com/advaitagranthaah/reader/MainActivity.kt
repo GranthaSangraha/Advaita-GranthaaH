@@ -47,6 +47,12 @@ import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
 import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import com.advaitagranthaah.reader.ui.scriptureFamily
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,6 +127,38 @@ class MainActivity : ComponentActivity() {
             // portrait-locked reader let it follow the sensor until the
             // grantha is left. Never persisted.
             var readerSensorOverride by remember { mutableStateOf(false) }
+            // Sideways-device signal for the reader: raw accelerometer
+            // (OrientationEventListener silently never fires on some
+            // devices). Sustained state debounces brief tilts; the flat
+            // guard ignores a phone lying on a table (tiny in-plane gravity).
+            var deviceSideways by remember { mutableStateOf(false) }
+            var sustainedSideways by remember { mutableStateOf(false) }
+            DisposableEffect(Unit) {
+                val sensorManager =
+                    this@MainActivity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+                val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                val listener = object : SensorEventListener {
+                    override fun onSensorChanged(event: SensorEvent) {
+                        val x = event.values[0]
+                        val y = event.values[1]
+                        deviceSideways = kotlin.math.hypot(x, y) > 3f &&
+                            kotlin.math.abs(x) > kotlin.math.abs(y)
+                    }
+                    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                }
+                if (accelerometer != null) {
+                    sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+                }
+                onDispose { sensorManager.unregisterListener(listener) }
+            }
+            LaunchedEffect(deviceSideways) {
+                if (deviceSideways) {
+                    delay(700)
+                    sustainedSideways = true
+                } else {
+                    sustainedSideways = false
+                }
+            }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.
             val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
@@ -243,7 +281,7 @@ class MainActivity : ComponentActivity() {
                             // would still obey the system lock and stay portrait.
                             requestedOrientation = when (orientationLock) {
                                 OrientationLock.AUTO ->
-                                    if (readerSensorOverride) {
+                                    if (sustainedSideways) {
                                         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                     } else {
                                         ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -494,6 +532,7 @@ class MainActivity : ComponentActivity() {
                                 repo.saveOrientationLock(mode)
                             },
                             readerSensorOverride = readerSensorOverride,
+                            deviceSideways = deviceSideways,
                             onReaderSensorOverride = { readerSensorOverride = it },
                             brightness = brightness,
                             onBrightnessChanged = { value ->

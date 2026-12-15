@@ -228,6 +228,7 @@ fun ReaderScreen(
     orientationLock: OrientationLock = OrientationLock.AUTO,
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
     readerSensorOverride: Boolean = false,
+    deviceSideways: Boolean = false,
     onReaderSensorOverride: (Boolean) -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
@@ -335,34 +336,6 @@ fun ReaderScreen(
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
     var showJumpMenu by remember { mutableStateOf(false) }
-    // While the system/app locks hold the reader upright, the accelerometer
-    // is the only signal that the device itself has turned sideways:
-    // OrientationEventListener silently never fires on some devices, so
-    // read the raw gravity vector instead (|x| > |y| = long axis horizontal).
-    var deviceSideways by remember { mutableStateOf(false) }
-    // TEMP DEBUG (remove after flyover diagnosis): live sensor readout.
-    var sensorDebug by remember { mutableStateOf("x=- y=- n=0") }
-    DisposableEffect(Unit) {
-        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        var events = 0
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val x = event.values[0]
-                val y = event.values[1]
-                deviceSideways = kotlin.math.abs(x) > kotlin.math.abs(y)
-                events++
-                sensorDebug = "x=%.1f y=%.1f sw=%s n=%d acc=%s".format(
-                    x, y, deviceSideways, events, accelerometer != null
-                )
-            }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-        }
-        if (accelerometer != null) {
-            sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-        }
-        onDispose { sensorManager.unregisterListener(listener) }
-    }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
     val saveTextLauncher = rememberLauncherForActivityResult(
@@ -943,8 +916,27 @@ fun ReaderScreen(
     // a forced-landscape override until the grantha is left (MainActivity).
     @Composable
     fun RotateFlyoverButton(modifier: Modifier = Modifier) {
-        val showRotate = orientationLock != OrientationLock.LANDSCAPE &&
+        // Hybrid: Auto rotates on sustained sideways alone (MainActivity
+        // forces it, no button); the circle exists only under the explicit
+        // Portrait lock, as consent to break it. Colours follow the reading
+        // theme: dark glass on dark, warm/white glass on sepia/light.
+        val showRotate = orientationLock == OrientationLock.PORTRAIT &&
             (deviceSideways != readerSensorOverride)
+        val flyoverDark = when (readingTheme) {
+            ReadingTheme.DARK -> true
+            ReadingTheme.LIGHT, ReadingTheme.SEPIA -> false
+            ReadingTheme.SYSTEM -> isSystemInDarkTheme()
+        }
+        val flyoverBg = when {
+            flyoverDark -> Color.Black.copy(alpha = 0.45f)
+            readingTheme == ReadingTheme.SEPIA -> Color(0xFFFFF3D6).copy(alpha = 0.55f)
+            else -> Color.White.copy(alpha = 0.55f)
+        }
+        val flyoverIconTint = when {
+            flyoverDark -> Color.White
+            readingTheme == ReadingTheme.SEPIA -> Color(0xFF4A3510)
+            else -> Color(0xFF222222)
+        }
         Box(modifier = modifier) {
             AnimatedVisibility(
                 visible = showRotate,
@@ -957,7 +949,7 @@ fun ReaderScreen(
                             .size(56.dp)
                             .clickable { onReaderSensorOverride(!readerSensorOverride) },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        color = flyoverBg,
                         tonalElevation = 6.dp,
                         shadowElevation = 6.dp
                     ) {
@@ -965,25 +957,11 @@ fun ReaderScreen(
                             Icon(
                                 Icons.Default.ScreenRotation,
                                 contentDescription = t(lang, "तिर्यक् कुरु", "Rotate"),
-                                tint = MaterialTheme.colorScheme.onPrimary
+                                tint = flyoverIconTint
                             )
                         }
                     }
                 }
-            }
-            // TEMP DEBUG pill (remove after diagnosis): live chain
-            // sensor -> sideways -> showRotate -> button, top-left below chips.
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 112.dp),
-                color = Color.Black.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "$sensorDebug lock=$orientationLock ovr=$readerSensorOverride show=$showRotate",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
             }
         }
     }
@@ -2585,6 +2563,24 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
+                t(lang, "भाषा", "Language"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                UiLanguage.entries.forEach { choice ->
+                    AppFilterChip(
+                        selected = uiLanguage == choice,
+                        onClick = { onUiLanguageChanged(choice) },
+                        label = { Text(choice.label) }
+                    )
+                }
+            }
             SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2823,24 +2819,6 @@ fun ReadingSettingsSheet(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                t(lang, "भाषा", "Language"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    AppFilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
             if (onShowWelcome != null || onShowUpdates != null || onOpenWebsite != null || onOpenGitHub != null) {
                 SettingsSectionTitle(t(lang, "अधिकम्", "More"))
                 if (onSaveCrashReport != null) {
