@@ -932,11 +932,11 @@ fun ReaderScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
                 Surface(
-                    modifier = Modifier.padding(end = 16.dp, bottom = 76.dp)
+                    modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
                         .size(56.dp)
                         .clickable { onReaderSensorOverride() },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                     tonalElevation = 6.dp,
                     shadowElevation = 6.dp
                 ) {
