@@ -278,6 +278,15 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentBook = activeBook
+                    // Read during composition so writes to these re-run the
+                    // SideEffect below. Reads that live only inside the
+                    // SideEffect lambda do NOT subscribe: sustainedSideways
+                    // has no other composition reader, so without this the
+                    // orientation applied stale values at unrelated
+                    // recompositions (the Auto flip-back/inversion bug).
+                    val sustainedNow = sustainedSideways
+                    val overrideNow = readerSensorOverride
+                    val lockNow = orientationLock
 
                     // Window state: brightness applies everywhere (so the home
                     // Display sheet works); the rest is reader-only.
@@ -304,15 +313,15 @@ class MainActivity : ComponentActivity() {
                             // The flyover override forces LANDSCAPE outright: with
                             // the system rotation locked, UNSPECIFIED (sensor)
                             // would still obey the system lock and stay portrait.
-                            requestedOrientation = when (orientationLock) {
+                            requestedOrientation = when (lockNow) {
                                 OrientationLock.AUTO ->
-                                    if (sustainedSideways) {
+                                    if (sustainedNow) {
                                         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                     } else {
                                         ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                     }
                                 OrientationLock.PORTRAIT ->
-                                    if (readerSensorOverride) {
+                                    if (overrideNow) {
                                         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                     } else {
                                         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
