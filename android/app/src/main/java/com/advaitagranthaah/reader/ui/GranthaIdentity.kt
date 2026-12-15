@@ -16,7 +16,7 @@ data class GranthaIdentity(
 private val Prasthana = GranthaIdentity(Color(0xFF8B4513), "प्रस्थानत्रयी", "Prasthanatrayi")
 private val Prakarana = GranthaIdentity(Color(0xFF6D4C41), "प्रकरणग्रन्थाः", "Prakarana Granthas")
 private val Stotra = GranthaIdentity(Color(0xFF9C6B1E), "स्तोत्राणि", "Stotras")
-private val Shishya = GranthaIdentity(Color(0xFF5D4037), "शिष्यग्रन्थाः", "Disciple Works")
+private val Shishya = GranthaIdentity(Color(0xFF5D4037), "इतरे ग्रन्थाः", "Other Granthas")
 private val Unknown = GranthaIdentity(Color(0xFF7B3F00), "ग्रन्थाः", "Texts")
 
 fun identityFor(collection: String): GranthaIdentity = when (collection) {
@@ -35,7 +35,7 @@ fun categoryLabelSa(category: String): String = when (category) {
     "shankara" -> "आचार्यशङ्करः"
     "post" -> "इतरे आचार्याः"
     "stotra" -> "स्तोत्राणि"
-    "shishya" -> "शिष्यग्रन्थाः"
+    "shishya" -> "इतरे ग्रन्थाः"
     else -> "अन्ये"
 }
 
@@ -46,6 +46,6 @@ fun categoryLabelEn(category: String): String = when (category) {
     "shankara" -> "Adi Shankara"
     "post" -> "Other authors"
     "stotra" -> "Stotras"
-    "shishya" -> "Disciple works"
+    "shishya" -> "Other granthas"
     else -> "Other"
 }

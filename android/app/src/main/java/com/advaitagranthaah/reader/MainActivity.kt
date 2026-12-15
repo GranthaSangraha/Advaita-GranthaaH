@@ -47,6 +47,11 @@ import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
 import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import com.advaitagranthaah.reader.ui.scriptureFamily
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,6 +122,68 @@ class MainActivity : ComponentActivity() {
             var landscapeHideTopBar by remember { mutableStateOf(repo.getLandscapeHideTopBar()) }
             var autoHideSeconds by remember { mutableIntStateOf(repo.getAutoHideSeconds()) }
             var orientationLock by remember { mutableStateOf(repo.getOrientationLock()) }
+            // Reader-only sensor override (rotate flyover): taps in the
+            // portrait-locked reader let it follow the sensor until the
+            // grantha is left. Never persisted.
+            var readerSensorOverride by remember { mutableStateOf(false) }
+            // Sideways-device signal for the reader: raw accelerometer
+            // (OrientationEventListener silently never fires on some
+            // devices), with hysteresis so diagonal reading holds do not
+            // flip the page: enter landscape only on a clearly-sideways
+            // hold (>~65deg from upright, sustained 700ms), leave only on
+            // a clearly-upright hold (<~40deg, sustained 250ms); angles in
+            // between keep the last state. Flat-on-table readings (tiny
+            // in-plane gravity) are ignored.
+            // Plain remember, NOT rememberSaveable: the manifest declares
+            // configChanges for orientation/screenSize, so rotation never
+            // recreates the activity and these survive it naturally.
+            // Saveable would instead restore stale state across sessions
+            // (e.g. sustained=true from a sideways session forcing
+            // landscape on the next upright entry).
+            var sustainedSideways by remember { mutableStateOf(false) }
+            var deviceSideways by remember { mutableStateOf(false) }
+            var sidewaysStrong by remember { mutableStateOf(false) }
+            var uprightStrong by remember { mutableStateOf(false) }
+            DisposableEffect(Unit) {
+                val sensorManager =
+                    this@MainActivity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+                val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                val listener = object : SensorEventListener {
+                    override fun onSensorChanged(event: SensorEvent) {
+                        val x = event.values[0]
+                        val y = event.values[1]
+                        if (kotlin.math.hypot(x, y) <= 3f) return
+                        val ax = kotlin.math.abs(x)
+                        val ay = kotlin.math.abs(y)
+                        deviceSideways = ax > ay
+                        sidewaysStrong = ax > 1.43f * ay
+                        uprightStrong = ay > 1.2f * ax
+                    }
+                    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                }
+                if (accelerometer != null) {
+                    sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+                }
+                onDispose { sensorManager.unregisterListener(listener) }
+            }
+            // Hysteresis with asymmetric holds: enter landscape only on a
+            // clearly-sideways hold (>~55deg, 600ms), leave only on a
+            // clearly-upright hold (<~40deg, 250ms); diagonal angles in
+            // between change nothing. The upright branch also auto-returns
+            // a Portrait-lock tap override (button entry in ReaderScreen).
+            LaunchedEffect(sidewaysStrong, uprightStrong) {
+                when {
+                    sidewaysStrong -> {
+                        delay(600)
+                        sustainedSideways = true
+                    }
+                    uprightStrong -> {
+                        delay(250)
+                        sustainedSideways = false
+                        readerSensorOverride = false
+                    }
+                }
+            }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.
             val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
@@ -211,6 +278,15 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentBook = activeBook
+                    // Read during composition so writes to these re-run the
+                    // SideEffect below. Reads that live only inside the
+                    // SideEffect lambda do NOT subscribe: sustainedSideways
+                    // has no other composition reader, so without this the
+                    // orientation applied stale values at unrelated
+                    // recompositions (the Auto flip-back/inversion bug).
+                    val sustainedNow = sustainedSideways
+                    val overrideNow = readerSensorOverride
+                    val lockNow = orientationLock
 
                     // Window state: brightness applies everywhere (so the home
                     // Display sheet works); the rest is reader-only.
@@ -234,9 +310,22 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             }
-                            requestedOrientation = when (orientationLock) {
-                                OrientationLock.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                OrientationLock.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            // The flyover override forces LANDSCAPE outright: with
+                            // the system rotation locked, UNSPECIFIED (sensor)
+                            // would still obey the system lock and stay portrait.
+                            requestedOrientation = when (lockNow) {
+                                OrientationLock.AUTO ->
+                                    if (sustainedNow) {
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    }
+                                OrientationLock.PORTRAIT ->
+                                    if (overrideNow) {
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    }
                                 OrientationLock.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             }
                             val controller = WindowCompat.getInsetsController(window, view)
@@ -244,6 +333,7 @@ class MainActivity : ComponentActivity() {
                                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                             controller.hide(WindowInsetsCompat.Type.systemBars())
                         } else {
+                            if (readerSensorOverride) readerSensorOverride = false
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             WindowCompat.getInsetsController(window, view)
@@ -475,6 +565,9 @@ class MainActivity : ComponentActivity() {
                                 orientationLock = mode
                                 repo.saveOrientationLock(mode)
                             },
+                            readerSensorOverride = readerSensorOverride,
+                            deviceSideways = deviceSideways,
+                            onReaderSensorOverride = { readerSensorOverride = it },
                             brightness = brightness,
                             onBrightnessChanged = { value ->
                                 brightness = value

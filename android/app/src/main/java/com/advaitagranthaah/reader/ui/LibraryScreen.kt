@@ -76,7 +76,7 @@ private val collectionTabs = listOf(
     CollectionTab("prasthana", "प्रस्थानत्रयी", "Prasthanatrayi"),
     CollectionTab("prakarana", "प्रकरणग्रन्थाः", "Prakarana Granthas"),
     CollectionTab("stotra", "स्तोत्राणि", "Stotras"),
-    CollectionTab("shishya", "शिष्यग्रन्थाः", "Disciple Works")
+    CollectionTab("shishya", "इतरे ग्रन्थाः", "Other Granthas")
 )
 
 private const val RELEASES_URL = "https://github.com/GranthaSangraha/Advaita-GranthaaH/releases"

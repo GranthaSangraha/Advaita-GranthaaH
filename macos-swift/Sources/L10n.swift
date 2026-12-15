@@ -47,7 +47,7 @@ func collectionLabel(_ id: String) -> String {
     case "prasthana": return t("प्रस्थानत्रयी", "Prasthanatrayi")
     case "prakarana": return t("प्रकरणग्रन्थाः", "Prakarana Granthas")
     case "stotra": return t("स्तोत्राणि", "Stotras")
-    case "shishya": return t("शिष्यग्रन्थाः", "Disciple Works")
+    case "shishya": return t("इतरे ग्रन्थाः", "Other Granthas")
     default: return id
     }
 }

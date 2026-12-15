@@ -2,6 +2,13 @@ package com.advaitagranthaah.reader.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -25,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +46,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Save
@@ -218,6 +227,9 @@ fun ReaderScreen(
     onAutoHideSecondsChanged: (Int) -> Unit = {},
     orientationLock: OrientationLock = OrientationLock.AUTO,
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
+    readerSensorOverride: Boolean = false,
+    deviceSideways: Boolean = false,
+    onReaderSensorOverride: (Boolean) -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
     onSearchAll: (suspend (String) -> List<GlobalSearchHit>)? = null,
@@ -899,6 +911,62 @@ fun ReaderScreen(
     }
 
 
+    // Sideways device in the reader (Auto or Portrait setting; a system
+    // rotation lock can still hold portrait in Auto): the circle toggles
+    // a forced-landscape override until the grantha is left (MainActivity).
+    @Composable
+    fun RotateFlyoverButton(modifier: Modifier = Modifier) {
+        // Hybrid: Auto rotates on sustained sideways alone (MainActivity
+        // forces it, no button); the circle exists only under the explicit
+        // Portrait lock, as consent to break it — turning clearly upright
+        // again clears the override by itself (MainActivity). Colours follow the reading
+        // theme: dark glass on dark, warm/white glass on sepia/light.
+        val showRotate = orientationLock == OrientationLock.PORTRAIT &&
+            deviceSideways && !readerSensorOverride
+        val flyoverDark = when (readingTheme) {
+            ReadingTheme.DARK -> true
+            ReadingTheme.LIGHT, ReadingTheme.SEPIA -> false
+            ReadingTheme.SYSTEM -> isSystemInDarkTheme()
+        }
+        val flyoverBg = when {
+            flyoverDark -> Color.Black.copy(alpha = 0.45f)
+            readingTheme == ReadingTheme.SEPIA -> Color(0xFFFFF3D6).copy(alpha = 0.55f)
+            else -> Color.White.copy(alpha = 0.55f)
+        }
+        val flyoverIconTint = when {
+            flyoverDark -> Color.White
+            readingTheme == ReadingTheme.SEPIA -> Color(0xFF4A3510)
+            else -> Color(0xFF222222)
+        }
+        Box(modifier = modifier) {
+            AnimatedVisibility(
+                visible = showRotate,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                    Surface(
+                        modifier = Modifier.padding(end = 16.dp, bottom = 64.dp)
+                            .size(56.dp)
+                            .clickable { onReaderSensorOverride(!readerSensorOverride) },
+                        shape = CircleShape,
+                        color = flyoverBg,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 6.dp
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.ScreenRotation,
+                                contentDescription = t(lang, "तिर्यक् कुरु", "Rotate"),
+                                tint = flyoverIconTint
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     fun ReaderScaffoldContent(modifier: Modifier = Modifier) {
         val openNavigator: () -> Unit = {
@@ -922,6 +990,32 @@ fun ReaderScreen(
         } else {
             chapter?.titleSa ?: book.titleSa
         }
+
+        val isLandscapeConfig =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        @Composable
+        fun LayerChipsRow(compact: Boolean) {
+            val chip: @Composable (Boolean, String, () -> Unit) -> Unit = { selected, label, onClick ->
+                if (compact) {
+                    SettingsCompactChip(label = label, selected = selected, onClick = onClick)
+                } else {
+                    AppFilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) })
+                }
+            }
+            chip(showMoola, t(lang, "मूलम्", "Moola")) { showMoola = !showMoola }
+            chip(
+                showBhashya,
+                t(lang, book.proseLabelSa.ifBlank { "भाष्यम्" }, "Bhashya")
+            ) { showBhashya = !showBhashya }
+            teekaOptions.forEach { opt ->
+                val enabled = opt.id in enabledTeekas
+                chip(enabled, opt.nameSa) {
+                    enabledTeekas = if (enabled) enabledTeekas - opt.id else enabledTeekas + opt.id
+                }
+            }
+        }
+
 
         Scaffold(
             modifier = modifier,
@@ -974,6 +1068,14 @@ fun ReaderScreen(
                             }
                         },
                         actions = {
+                            if (isLandscapeConfig) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    LayerChipsRow(compact = true)
+                                }
+                            }
                             IconButton(onClick = { openNavigator() }) {
                                 Icon(
                                     Icons.Default.Menu,
@@ -1291,20 +1393,27 @@ fun ReaderScreen(
                                         tint = accentColor
                                     )
                                 }
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { openNavigator() }
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         progressLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = textColor.copy(alpha = 0.75f),
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        " · ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f)
                                     )
                                     Text(
                                         sectionCounter,
@@ -1421,7 +1530,9 @@ fun ReaderScreen(
         ) {
             // Layer toggles are the control actually reached for while reading,
             // so they sit under the bar instead of inside the settings sheet.
-            if (topBarVisible && !showSearch && !showingResults) {
+            // In landscape they move into the top bar (see actions above) to
+            // give the page the height back.
+            if (topBarVisible && !showSearch && !showingResults && !isLandscapeConfig) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1429,32 +1540,7 @@ fun ReaderScreen(
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppFilterChip(
-                        selected = showMoola,
-                        onClick = { showMoola = !showMoola },
-                        label = { Text(t(lang, "मूलम्", "Moola")) }
-                    )
-                    AppFilterChip(
-                        selected = showBhashya,
-                        onClick = { showBhashya = !showBhashya },
-                        label = {
-                            Text(t(lang, book.proseLabelSa.ifBlank { "भाष्यम्" }, "Bhashya"))
-                        }
-                    )
-                    teekaOptions.forEach { opt ->
-                        val enabled = opt.id in enabledTeekas
-                        AppFilterChip(
-                            selected = enabled,
-                            onClick = {
-                                enabledTeekas = if (enabled) {
-                                    enabledTeekas - opt.id
-                                } else {
-                                    enabledTeekas + opt.id
-                                }
-                            },
-                            label = { Text(opt.nameSa, maxLines = 1) }
-                        )
-                    }
+                    LayerChipsRow(compact = false)
                 }
             }
             if (showSearch) {
@@ -1876,7 +1962,10 @@ fun ReaderScreen(
                 }
                 VerticalDivider()
             }
-            ReaderScaffoldContent(modifier = Modifier.weight(1f).fillMaxHeight())
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
+            }
         }
     } else {
         ModalNavigationDrawer(
@@ -1897,7 +1986,10 @@ fun ReaderScreen(
                 )
             }
         ) {
-            ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+            Box(modifier = Modifier.fillMaxSize()) {
+                ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+                RotateFlyoverButton(modifier = Modifier.fillMaxSize())
+            }
         }
     }
 
@@ -2427,7 +2519,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReadingSettingsSheet(
     scriptureFamily: FontFamily = ScriptureFontFamily,
@@ -2490,21 +2582,50 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
-            SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                AppFilterChip(
-                    selected = granthaFont,
-                    onClick = { onGranthaFontChanged(true) },
-                    label = { Text(t(lang, "ग्रन्थाक्षरम्", "Grantha serif")) }
-                )
-                AppFilterChip(
-                    selected = !granthaFont,
-                    onClick = { onGranthaFontChanged(false) },
-                    label = { Text(t(lang, "यन्त्राक्षरम्", "Device face")) }
-                )
+                Column(modifier = Modifier.weight(0.44f)) {
+                    Text(
+                        t(lang, "भाषा", "Language"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        UiLanguage.entries.forEach { choice ->
+                            SettingsCompactChip(
+                                label = choice.label,
+                                selected = uiLanguage == choice
+                            ) { onUiLanguageChanged(choice) }
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(0.56f)) {
+                    Text(
+                        t(lang, "अक्षर-वंशः", "Typeface"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        SettingsCompactChip(
+                            label = t(lang, "ग्रन्थाक्षरम्", "Grantha serif"),
+                            selected = granthaFont
+                        ) { onGranthaFontChanged(true) }
+                        SettingsCompactChip(
+                            label = t(lang, "यन्त्राक्षरम्", "Device face"),
+                            selected = !granthaFont
+                        ) { onGranthaFontChanged(false) }
+                    }
+                }
             }
             Spacer(Modifier.height(10.dp))
             Column(
@@ -2727,82 +2848,81 @@ fun ReadingSettingsSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                t(lang, "भाषा", "Language"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    AppFilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
             if (onShowWelcome != null || onShowUpdates != null || onOpenWebsite != null || onOpenGitHub != null) {
                 SettingsSectionTitle(t(lang, "अधिकम्", "More"))
-                if (onShowWelcome != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "स्वागत-परिचयः", "Welcome"),
+                if (onSaveCrashReport != null) {
+                    SettingsCrashRow(
+                        label = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
                         icon = {
                             Icon(
-                                painterResource(R.drawable.ic_namaste),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
+                                Icons.Default.Save,
+                                contentDescription = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                    ) {
-                        onDismiss()
-                        onShowWelcome()
-                    }
-                }
-                if (onShowUpdates != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "अद्यतनानि", "Updates"),
-                        icon = { Icon(Icons.Default.Info, contentDescription = null) }
-                    ) {
-                        onDismiss()
-                        onShowUpdates()
-                    }
-                }
-                if (onSaveCrashReport != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "दोषविवरणं रक्षतु", "Save crash report"),
-                        icon = { Icon(Icons.Default.Save, contentDescription = null) }
                     ) {
                         onDismiss()
                         onSaveCrashReport()
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-                if (onOpenWebsite != null) {
-                    SettingsMoreRow(
-                        label = t(lang, "जालस्थानम्", "Website"),
-                        icon = { Icon(Icons.Default.Public, contentDescription = null) }
-                    ) {
-                        onDismiss()
-                        onOpenWebsite()
-                    }
-                }
-                if (onOpenGitHub != null) {
-                    SettingsMoreRow(
-                        label = "GitHub",
-                        icon = {
-                            Icon(
-                                painterResource(R.drawable.ic_github),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (onShowWelcome != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    painterResource(R.drawable.ic_namaste),
+                                    contentDescription = t(lang, "स्वागत-परिचयः", "Welcome"),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onShowWelcome()
                         }
-                    ) {
-                        onDismiss()
-                        onOpenGitHub()
+                    }
+                    if (onShowUpdates != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = t(lang, "अद्यतनानि", "Updates")
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onShowUpdates()
+                        }
+                    }
+                    if (onOpenWebsite != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    Icons.Default.Public,
+                                    contentDescription = t(lang, "जालस्थानम्", "Website")
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenWebsite()
+                        }
+                    }
+                    if (onOpenGitHub != null) {
+                        SettingsMoreIconButton(
+                            icon = {
+                                Icon(
+                                    painterResource(R.drawable.ic_github),
+                                    contentDescription = "GitHub",
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenGitHub()
+                        }
                     }
                 }
             }
@@ -2922,24 +3042,77 @@ private fun SettingsSectionTitle(text: String) {
 }
 
 @Composable
-private fun SettingsMoreRow(
+private fun SettingsCompactChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+    ) {
+        Text(
+            label,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 13.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsCrashRow(
     label: String,
     icon: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
-        Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    icon()
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(label)
+            Spacer(Modifier.weight(1f))
+            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettingsMoreIconButton(
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.size(54.dp).clickable(onClick = onClick),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             icon()
         }
-        Spacer(Modifier.width(10.dp))
-        Text(label)
-        Spacer(Modifier.weight(1f))
-        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
