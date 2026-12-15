@@ -47,7 +47,6 @@ import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
 import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import com.advaitagranthaah.reader.ui.scriptureFamily
-import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener

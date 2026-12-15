@@ -2563,6 +2563,7 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
+            Text(
                 t(lang, "भाषा", "Language"),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(top = 6.dp)
@@ -2818,7 +2819,6 @@ fun ReadingSettingsSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(
             if (onShowWelcome != null || onShowUpdates != null || onOpenWebsite != null || onOpenGitHub != null) {
                 SettingsSectionTitle(t(lang, "अधिकम्", "More"))
                 if (onSaveCrashReport != null) {
