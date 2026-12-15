@@ -238,11 +238,19 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             }
+                            // The flyover override forces LANDSCAPE outright: with
+                            // the system rotation locked, UNSPECIFIED (sensor)
+                            // would still obey the system lock and stay portrait.
                             requestedOrientation = when (orientationLock) {
-                                OrientationLock.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                OrientationLock.AUTO ->
+                                    if (readerSensorOverride) {
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    }
                                 OrientationLock.PORTRAIT ->
                                     if (readerSensorOverride) {
-                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                     } else {
                                         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                     }
@@ -486,7 +494,7 @@ class MainActivity : ComponentActivity() {
                                 repo.saveOrientationLock(mode)
                             },
                             readerSensorOverride = readerSensorOverride,
-                            onReaderSensorOverride = { readerSensorOverride = true },
+                            onReaderSensorOverride = { readerSensorOverride = it },
                             brightness = brightness,
                             onBrightnessChanged = { value ->
                                 brightness = value
