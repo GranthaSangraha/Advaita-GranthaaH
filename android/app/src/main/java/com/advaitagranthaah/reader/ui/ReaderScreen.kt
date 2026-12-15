@@ -918,10 +918,11 @@ fun ReaderScreen(
     fun RotateFlyoverButton(modifier: Modifier = Modifier) {
         // Hybrid: Auto rotates on sustained sideways alone (MainActivity
         // forces it, no button); the circle exists only under the explicit
-        // Portrait lock, as consent to break it. Colours follow the reading
+        // Portrait lock, as consent to break it — turning clearly upright
+        // again clears the override by itself (MainActivity). Colours follow the reading
         // theme: dark glass on dark, warm/white glass on sepia/light.
         val showRotate = orientationLock == OrientationLock.PORTRAIT &&
-            (deviceSideways != readerSensorOverride)
+            deviceSideways && !readerSensorOverride
         val flyoverDark = when (readingTheme) {
             ReadingTheme.DARK -> true
             ReadingTheme.LIGHT, ReadingTheme.SEPIA -> false

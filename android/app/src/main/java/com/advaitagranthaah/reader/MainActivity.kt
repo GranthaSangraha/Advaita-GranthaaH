@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
                         val ax = kotlin.math.abs(x)
                         val ay = kotlin.math.abs(y)
                         deviceSideways = ax > ay
-                        sidewaysStrong = ax > 2.1f * ay
+                        sidewaysStrong = ax > 1.43f * ay
                         uprightStrong = ay > 1.2f * ax
                     }
                     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -160,15 +160,21 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose { sensorManager.unregisterListener(listener) }
             }
+            // Hysteresis with asymmetric holds: enter landscape only on a
+            // clearly-sideways hold (>~55deg, 600ms), leave only on a
+            // clearly-upright hold (<~40deg, 250ms); diagonal angles in
+            // between change nothing. The upright branch also auto-returns
+            // a Portrait-lock tap override (button entry in ReaderScreen).
             LaunchedEffect(sidewaysStrong, uprightStrong) {
                 when {
                     sidewaysStrong -> {
-                        delay(700)
+                        delay(600)
                         sustainedSideways = true
                     }
                     uprightStrong -> {
                         delay(250)
                         sustainedSideways = false
+                        readerSensorOverride = false
                     }
                 }
             }
