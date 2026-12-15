@@ -150,13 +150,12 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose { sensorManager.unregisterListener(listener) }
             }
+            // Symmetric debounce: sustained only follows after the reading
+            // persists 700ms either way, so grip-adjust flickers near the
+            // sideways boundary cannot drop (or raise) landscape abruptly.
             LaunchedEffect(deviceSideways) {
-                if (deviceSideways) {
-                    delay(700)
-                    sustainedSideways = true
-                } else {
-                    sustainedSideways = false
-                }
+                delay(700)
+                sustainedSideways = deviceSideways
             }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.

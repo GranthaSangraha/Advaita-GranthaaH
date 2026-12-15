@@ -1069,8 +1069,7 @@ fun ReaderScreen(
                         actions = {
                             if (isLandscapeConfig) {
                                 Row(
-                                    modifier = Modifier.weight(1f)
-                                        .horizontalScroll(rememberScrollState()),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     LayerChipsRow(compact = true)
