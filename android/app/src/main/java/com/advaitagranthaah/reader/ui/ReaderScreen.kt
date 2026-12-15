@@ -229,10 +229,6 @@ fun ReaderScreen(
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
     readerSensorOverride: Boolean = false,
     deviceSideways: Boolean = false,
-    sidewaysStrong: Boolean = false,
-    uprightStrong: Boolean = false,
-    sustainedSideways: Boolean = false,
-    sensorEvents: Int = 0,
     onReaderSensorOverride: (Boolean) -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
@@ -943,20 +939,6 @@ fun ReaderScreen(
             else -> Color(0xFF222222)
         }
         Box(modifier = modifier) {
-            // TEMP DEBUG pill v2 (remove after diagnosis): MainActivity-side
-            // sensor states that drive the Auto mapping, live.
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 112.dp),
-                color = Color.Black.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "ss=$sidewaysStrong us=$uprightStrong sus=$sustainedSideways dev=$deviceSideways n=$sensorEvents lock=$orientationLock ovr=$readerSensorOverride",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
-            }
             AnimatedVisibility(
                 visible = showRotate,
                 enter = fadeIn(),

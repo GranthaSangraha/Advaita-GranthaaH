@@ -138,7 +138,6 @@ class MainActivity : ComponentActivity() {
             var deviceSideways by remember { mutableStateOf(sustainedSideways) }
             var sidewaysStrong by remember { mutableStateOf(false) }
             var uprightStrong by remember { mutableStateOf(false) }
-            var sensorEvents by remember { mutableStateOf(0) }
             DisposableEffect(Unit) {
                 val sensorManager =
                     this@MainActivity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -151,7 +150,6 @@ class MainActivity : ComponentActivity() {
                         val ax = kotlin.math.abs(x)
                         val ay = kotlin.math.abs(y)
                         deviceSideways = ax > ay
-                        sensorEvents++
                         sidewaysStrong = ax > 1.43f * ay
                         uprightStrong = ay > 1.2f * ax
                     }
@@ -554,10 +552,6 @@ class MainActivity : ComponentActivity() {
                             },
                             readerSensorOverride = readerSensorOverride,
                             deviceSideways = deviceSideways,
-                            sidewaysStrong = sidewaysStrong,
-                            uprightStrong = uprightStrong,
-                            sustainedSideways = sustainedSideways,
-                            sensorEvents = sensorEvents,
                             onReaderSensorOverride = { readerSensorOverride = it },
                             brightness = brightness,
                             onBrightnessChanged = { value ->
