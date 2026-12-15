@@ -121,9 +121,6 @@ class MainActivity : ComponentActivity() {
             // portrait-locked reader let it follow the sensor until the
             // grantha is left. Never persisted.
             var readerSensorOverride by remember { mutableStateOf(false) }
-            LaunchedEffect(currentBook) {
-                if (currentBook == null) readerSensorOverride = false
-            }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.
             val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
@@ -256,6 +253,7 @@ class MainActivity : ComponentActivity() {
                                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                             controller.hide(WindowInsetsCompat.Type.systemBars())
                         } else {
+                            if (readerSensorOverride) readerSensorOverride = false
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             WindowCompat.getInsetsController(window, view)

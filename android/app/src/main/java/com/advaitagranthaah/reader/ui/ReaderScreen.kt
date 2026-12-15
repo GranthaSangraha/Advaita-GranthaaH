@@ -335,7 +335,7 @@ fun ReaderScreen(
     // sensor is the only signal that the device itself has turned sideways.
     var deviceSideways by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val listener = object : OrientationEventListener(LocalContext.current) {
+        val listener = object : OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
                 deviceSideways = orientation in 45..134 || orientation in 225..314
             }
