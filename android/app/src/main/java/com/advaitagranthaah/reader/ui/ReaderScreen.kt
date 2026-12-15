@@ -990,6 +990,32 @@ fun ReaderScreen(
             chapter?.titleSa ?: book.titleSa
         }
 
+        val isLandscapeConfig =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        @Composable
+        fun LayerChipsRow(compact: Boolean) {
+            val chip: @Composable (Boolean, String, () -> Unit) -> Unit = { selected, label, onClick ->
+                if (compact) {
+                    SettingsCompactChip(label = label, selected = selected, onClick = onClick)
+                } else {
+                    AppFilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) })
+                }
+            }
+            chip(showMoola, t(lang, "मूलम्", "Moola")) { showMoola = !showMoola }
+            chip(
+                showBhashya,
+                t(lang, book.proseLabelSa.ifBlank { "भाष्यम्" }, "Bhashya")
+            ) { showBhashya = !showBhashya }
+            teekaOptions.forEach { opt ->
+                val enabled = opt.id in enabledTeekas
+                chip(enabled, opt.nameSa) {
+                    enabledTeekas = if (enabled) enabledTeekas - opt.id else enabledTeekas + opt.id
+                }
+            }
+        }
+
+
         Scaffold(
             modifier = modifier,
             containerColor = bgColor,
@@ -1024,23 +1050,47 @@ fun ReaderScreen(
                             }
                         },
                         title = {
-                            Column(modifier = Modifier.clickable { openNavigator() }) {
-                                Text(
-                                    book.titleSa,
-                                    style = barTitleStyle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    subtitle,
-                                    style = barSubtitleStyle,
-                                    color = accentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { openNavigator() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        progressLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        " · ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f)
+                                    )
+                                    Text(
+                                        sectionCounter,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                         },
                         actions = {
+                            if (isLandscapeConfig) {
+                                Row(
+                                    modifier = Modifier.weight(1f)
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    LayerChipsRow(compact = true)
+                                }
+                            }
                             IconButton(onClick = { openNavigator() }) {
                                 Icon(
                                     Icons.Default.Menu,
@@ -1488,7 +1538,9 @@ fun ReaderScreen(
         ) {
             // Layer toggles are the control actually reached for while reading,
             // so they sit under the bar instead of inside the settings sheet.
-            if (topBarVisible && !showSearch && !showingResults) {
+            // In landscape they move into the top bar (see actions above) to
+            // give the page the height back.
+            if (topBarVisible && !showSearch && !showingResults && !isLandscapeConfig) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1496,32 +1548,7 @@ fun ReaderScreen(
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppFilterChip(
-                        selected = showMoola,
-                        onClick = { showMoola = !showMoola },
-                        label = { Text(t(lang, "मूलम्", "Moola")) }
-                    )
-                    AppFilterChip(
-                        selected = showBhashya,
-                        onClick = { showBhashya = !showBhashya },
-                        label = {
-                            Text(t(lang, book.proseLabelSa.ifBlank { "भाष्यम्" }, "Bhashya"))
-                        }
-                    )
-                    teekaOptions.forEach { opt ->
-                        val enabled = opt.id in enabledTeekas
-                        AppFilterChip(
-                            selected = enabled,
-                            onClick = {
-                                enabledTeekas = if (enabled) {
-                                    enabledTeekas - opt.id
-                                } else {
-                                    enabledTeekas + opt.id
-                                }
-                            },
-                            label = { Text(opt.nameSa, maxLines = 1) }
-                        )
-                    }
+                    LayerChipsRow(compact = false)
                 }
             }
             if (showSearch) {
@@ -2500,7 +2527,7 @@ private fun PaneCaption(entry: VerseEntry, accentColor: Color) {
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReadingSettingsSheet(
     scriptureFamily: FontFamily = ScriptureFontFamily,
@@ -2563,28 +2590,51 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
-            Text(
-                t(lang, "भाषा", "Language"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    AppFilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
-            SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(0.44f)) {
+                    Text(
+                        t(lang, "भाषा", "Language"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        UiLanguage.entries.forEach { choice ->
+                            SettingsCompactChip(
+                                label = choice.label,
+                                selected = uiLanguage == choice
+                            ) { onUiLanguageChanged(choice) }
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(0.56f)) {
+                    Text(
+                        t(lang, "अक्षर-वंशः", "Typeface"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        SettingsCompactChip(
+                            label = t(lang, "ग्रन्थाक्षरम्", "Grantha serif"),
+                            selected = granthaFont
+                        ) { onGranthaFontChanged(true) }
+                        SettingsCompactChip(
+                            label = t(lang, "यन्त्राक्षरम्", "Device face"),
+                            selected = !granthaFont
+                        ) { onGranthaFontChanged(false) }
+                    }
+                }
+            }
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AppFilterChip(
@@ -3010,6 +3060,32 @@ private fun SettingsSectionTitle(text: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
     )
+}
+
+@Composable
+private fun SettingsCompactChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+    ) {
+        Text(
+            label,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 13.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+        )
+    }
 }
 
 @Composable
