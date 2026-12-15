@@ -128,10 +128,16 @@ class MainActivity : ComponentActivity() {
             var readerSensorOverride by rememberSaveable { mutableStateOf(false) }
             // Sideways-device signal for the reader: raw accelerometer
             // (OrientationEventListener silently never fires on some
-            // devices). Sustained state debounces brief tilts; the flat
-            // guard ignores a phone lying on a table (tiny in-plane gravity).
+            // devices), with hysteresis so diagonal reading holds do not
+            // flip the page: enter landscape only on a clearly-sideways
+            // hold (>~65deg from upright, sustained 700ms), leave only on
+            // a clearly-upright hold (<~40deg, sustained 250ms); angles in
+            // between keep the last state. Flat-on-table readings (tiny
+            // in-plane gravity) are ignored.
             var sustainedSideways by rememberSaveable { mutableStateOf(false) }
             var deviceSideways by remember { mutableStateOf(sustainedSideways) }
+            var sidewaysStrong by remember { mutableStateOf(false) }
+            var uprightStrong by remember { mutableStateOf(false) }
             DisposableEffect(Unit) {
                 val sensorManager =
                     this@MainActivity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -140,8 +146,12 @@ class MainActivity : ComponentActivity() {
                     override fun onSensorChanged(event: SensorEvent) {
                         val x = event.values[0]
                         val y = event.values[1]
-                        deviceSideways = kotlin.math.hypot(x, y) > 3f &&
-                            kotlin.math.abs(x) > kotlin.math.abs(y)
+                        if (kotlin.math.hypot(x, y) <= 3f) return
+                        val ax = kotlin.math.abs(x)
+                        val ay = kotlin.math.abs(y)
+                        deviceSideways = ax > ay
+                        sidewaysStrong = ax > 2.1f * ay
+                        uprightStrong = ay > 1.2f * ax
                     }
                     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
                 }
@@ -150,12 +160,17 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose { sensorManager.unregisterListener(listener) }
             }
-            // Symmetric debounce: sustained only follows after the reading
-            // persists 700ms either way, so grip-adjust flickers near the
-            // sideways boundary cannot drop (or raise) landscape abruptly.
-            LaunchedEffect(deviceSideways) {
-                delay(700)
-                sustainedSideways = deviceSideways
+            LaunchedEffect(sidewaysStrong, uprightStrong) {
+                when {
+                    sidewaysStrong -> {
+                        delay(700)
+                        sustainedSideways = true
+                    }
+                    uprightStrong -> {
+                        delay(250)
+                        sustainedSideways = false
+                    }
+                }
             }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
             // Auto (the default) follows the device's light or dark mode.
