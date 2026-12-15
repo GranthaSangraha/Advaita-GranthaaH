@@ -125,13 +125,13 @@ class MainActivity : ComponentActivity() {
             // Reader-only sensor override (rotate flyover): taps in the
             // portrait-locked reader let it follow the sensor until the
             // grantha is left. Never persisted.
-            var readerSensorOverride by remember { mutableStateOf(false) }
+            var readerSensorOverride by rememberSaveable { mutableStateOf(false) }
             // Sideways-device signal for the reader: raw accelerometer
             // (OrientationEventListener silently never fires on some
             // devices). Sustained state debounces brief tilts; the flat
             // guard ignores a phone lying on a table (tiny in-plane gravity).
-            var deviceSideways by remember { mutableStateOf(false) }
-            var sustainedSideways by remember { mutableStateOf(false) }
+            var sustainedSideways by rememberSaveable { mutableStateOf(false) }
+            var deviceSideways by remember { mutableStateOf(sustainedSideways) }
             DisposableEffect(Unit) {
                 val sensorManager =
                     this@MainActivity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
