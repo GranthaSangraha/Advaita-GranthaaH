@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
             // Reader-only sensor override (rotate flyover): taps in the
             // portrait-locked reader let it follow the sensor until the
             // grantha is left. Never persisted.
-            var readerSensorOverride by rememberSaveable { mutableStateOf(false) }
+            var readerSensorOverride by remember { mutableStateOf(false) }
             // Sideways-device signal for the reader: raw accelerometer
             // (OrientationEventListener silently never fires on some
             // devices), with hysteresis so diagonal reading holds do not
@@ -134,8 +134,14 @@ class MainActivity : ComponentActivity() {
             // a clearly-upright hold (<~40deg, sustained 250ms); angles in
             // between keep the last state. Flat-on-table readings (tiny
             // in-plane gravity) are ignored.
-            var sustainedSideways by rememberSaveable { mutableStateOf(false) }
-            var deviceSideways by remember { mutableStateOf(sustainedSideways) }
+            // Plain remember, NOT rememberSaveable: the manifest declares
+            // configChanges for orientation/screenSize, so rotation never
+            // recreates the activity and these survive it naturally.
+            // Saveable would instead restore stale state across sessions
+            // (e.g. sustained=true from a sideways session forcing
+            // landscape on the next upright entry).
+            var sustainedSideways by remember { mutableStateOf(false) }
+            var deviceSideways by remember { mutableStateOf(false) }
             var sidewaysStrong by remember { mutableStateOf(false) }
             var uprightStrong by remember { mutableStateOf(false) }
             DisposableEffect(Unit) {
